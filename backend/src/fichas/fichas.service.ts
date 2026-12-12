@@ -1,0 +1,362 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { ServicoBanco } from '../banco/banco.module.js';
+import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios } from '../banco/esquema.js';
+import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
+import { chaveDePericia, chavesPericias, normalizarConteudo } from './fichas.conteudo.js';
+import type { ConteudoFichaDto, CriarPericiaDto } from './fichas.dto.js';
+
+const camposPublicosUsuario = { id: usuarios.id, name: usuarios.nome, email: usuarios.email, role: usuarios.perfil };
+
+@Injectable()
+export class ServicoFichas {
+  constructor(
+    private readonly servicoBanco: ServicoBanco,
+    @Optional() private readonly tempoReal?: ServicoTempoReal,
+  ) {}
+
+  async obterPropria(usuarioId: string) {
+    const linha = await this.buscar(usuarioId);
+    const sessaoAtiva = await this.sessaoAtiva(usuarioId);
+    const minhasCondicoes = sessaoAtiva
+      ? await this.servicoBanco.banco
+          .select({
+            id: condicoes.id,
+            text: condicoes.texto,
+            createdAt: condicoes.criadoEm,
+            createdBy: condicoes.criadoPor,
+          })
+          .from(condicoes)
+          .where(and(eq(condicoes.sessaoId, sessaoAtiva.id), eq(condicoes.usuarioId, usuarioId)))
+          .orderBy(condicoes.criadoEm)
+      : [];
+    return {
+      content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
+      updatedAt: linha?.atualizadoEm ?? null,
+      editable: Boolean(sessaoAtiva),
+      liveSession: sessaoAtiva,
+      conditions: minhasCondicoes,
+      pendingContent: linha?.conteudoPendente ?? null,
+      pendingAt: linha?.pendenteEm ?? null,
+    };
+  }
+
+  /** Edição do jogador: fica pendente até o mestre aprovar. */
+  async salvarPropria(usuarioId: string, conteudo: ConteudoFichaDto) {
+    await this.exigirEdicao(usuarioId);
+    const agora = new Date();
+    const pendente = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    await this.servicoBanco.banco
+      .insert(fichas)
+      .values({
+        usuarioId,
+        conteudo: normalizarConteudo({}),
+        conteudoPendente: pendente,
+        pendenteEm: agora,
+      })
+      .onConflictDoUpdate({
+        target: fichas.usuarioId,
+        set: { conteudoPendente: pendente, pendenteEm: agora },
+      });
+    return { pendingAt: agora };
+  }
+
+  async salvarAnotacoes(usuarioId: string, notas: string) {
+    const linha = await this.buscar(usuarioId);
+    const conteudo = normalizarConteudo(
+      { ...(linha?.conteudo ?? {}), notes: notas },
+      await this.chavesPericiasCustom(),
+    );
+    return this.gravar(usuarioId, conteudo);
+  }
+
+  /** Vida do jogador: grava direto no conteúdo (é estado de combate) e publica ao vivo. */
+  async atualizarVidaPropria(usuarioId: string, valor: number) {
+    await this.exigirEdicao(usuarioId);
+    return this.gravarVida(usuarioId, valor, usuarioId);
+  }
+
+  /** Vida aplicada pelo mestre: mesma gravação, com o solicitante no evento. */
+  async atualizarVidaDeUsuario(usuarioId: string, valor: number, solicitanteId: string, edicaoLivre = false) {
+    await this.buscarConta(usuarioId);
+    if (!edicaoLivre) await this.exigirEdicao(usuarioId);
+    return this.gravarVida(usuarioId, valor, solicitanteId);
+  }
+
+  async listar() {
+    const linhas = await this.servicoBanco.banco
+      .select({
+        userId: usuarios.id,
+        name: usuarios.nome,
+        email: usuarios.email,
+        role: usuarios.perfil,
+        updatedAt: fichas.atualizadoEm,
+        pendenteEm: fichas.pendenteEm,
+      })
+      .from(usuarios)
+      .leftJoin(fichas, eq(fichas.usuarioId, usuarios.id))
+      .orderBy(desc(usuarios.criadoEm), desc(usuarios.id));
+
+    return linhas.map(({ updatedAt, pendenteEm, ...conta }) => ({
+      ...conta,
+      hasSheet: updatedAt !== null,
+      pending: pendenteEm !== null,
+      updatedAt,
+    }));
+  }
+
+  async obterDeUsuario(usuarioId: string, edicaoLivre = false) {
+    const conta = await this.buscarConta(usuarioId);
+    const linha = await this.buscar(usuarioId);
+    return {
+      user: conta,
+      content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
+      updatedAt: linha?.atualizadoEm ?? null,
+      editable: edicaoLivre || await this.emSessaoAtiva(usuarioId),
+      pendingContent: linha?.conteudoPendente ?? null,
+      pendingAt: linha?.pendenteEm ?? null,
+    };
+  }
+
+  /** Edição direta do mestre: grava na hora e descarta pendência. `edicaoLivre` libera fora de sessão (admin). */
+  async salvarDeUsuario(usuarioId: string, conteudo: ConteudoFichaDto, edicaoLivre = false) {
+    await this.buscarConta(usuarioId);
+    if (!edicaoLivre) await this.exigirEdicao(usuarioId);
+    return this.gravar(usuarioId, conteudo);
+  }
+
+  async aprovar(usuarioId: string) {
+    await this.buscarConta(usuarioId);
+    const linha = await this.buscar(usuarioId);
+    if (!linha || !linha.conteudoPendente || !linha.pendenteEm) {
+      throw new ConflictException('Não há edição pendente para este usuário.');
+    }
+    const agora = new Date();
+    await this.servicoBanco.banco
+      .update(fichas)
+      .set({
+        conteudo: linha.conteudoPendente,
+        atualizadoEm: agora,
+        conteudoPendente: null,
+        pendenteEm: null,
+      })
+      .where(eq(fichas.usuarioId, usuarioId));
+    return { updatedAt: agora, approved: true };
+  }
+
+  async rejeitar(usuarioId: string) {
+    await this.buscarConta(usuarioId);
+    const linha = await this.buscar(usuarioId);
+    if (!linha || !linha.pendenteEm) {
+      throw new ConflictException('Não há edição pendente para este usuário.');
+    }
+    await this.servicoBanco.banco
+      .update(fichas)
+      .set({ conteudoPendente: null, pendenteEm: null })
+      .where(eq(fichas.usuarioId, usuarioId));
+    return { rejected: true };
+  }
+
+  private async buscar(usuarioId: string) {
+    const [linha] = await this.servicoBanco.banco
+      .select()
+      .from(fichas)
+      .where(eq(fichas.usuarioId, usuarioId))
+      .limit(1);
+    return linha;
+  }
+
+  private async buscarConta(usuarioId: string) {
+    if (!isUUID(usuarioId)) throw new NotFoundException('Usuário não encontrado.');
+    const [conta] = await this.servicoBanco.banco
+      .select(camposPublicosUsuario)
+      .from(usuarios)
+      .where(eq(usuarios.id, usuarioId))
+      .limit(1);
+    if (!conta) throw new NotFoundException('Usuário não encontrado.');
+    return conta;
+  }
+
+  private async sessaoAtiva(usuarioId: string) {
+    const [linha] = await this.servicoBanco.banco
+      .select({ id: sessoesJogo.id, name: sessoesJogo.nome })
+      .from(sessoesJogo)
+      .leftJoin(convites, and(
+        eq(convites.sessaoId, sessoesJogo.id),
+        eq(convites.usuarioId, usuarioId),
+        eq(convites.status, 'accepted'),
+      ))
+      .where(and(
+        eq(sessoesJogo.status, 'active'),
+        or(eq(sessoesJogo.donoId, usuarioId), isNotNull(convites.id)),
+      ))
+      .limit(1);
+    return linha ?? null;
+  }
+
+  private async emSessaoAtiva(usuarioId: string) {
+    return Boolean(await this.sessaoAtiva(usuarioId));
+  }
+
+  private async exigirEdicao(usuarioId: string) {
+    if (!(await this.emSessaoAtiva(usuarioId))) {
+      throw new ForbiddenException('A edição da ficha está liberada apenas durante uma sessão em andamento.');
+    }
+  }
+
+  private async gravarVida(usuarioId: string, valor: number, solicitanteId: string) {
+    const linha = await this.buscar(usuarioId);
+    if (!linha) throw new NotFoundException('Ficha não encontrada.');
+
+    const maximo = Math.max(linha.conteudo.hitPoints.maximum, 0);
+    const atual = Math.min(Math.max(valor, 0), maximo || 999);
+    const hitPoints = { ...linha.conteudo.hitPoints, current: atual };
+    const novoConteudo = { ...linha.conteudo, hitPoints };
+    const agora = new Date();
+
+    await this.servicoBanco.banco
+      .update(fichas)
+      .set({ conteudo: novoConteudo, atualizadoEm: agora })
+      .where(eq(fichas.usuarioId, usuarioId));
+
+    const conta = await this.buscarConta(usuarioId);
+    await this.publicarVida(usuarioId, conta.name, solicitanteId, hitPoints);
+    return { hitPoints, updatedAt: agora };
+  }
+
+  private async publicarVida(
+    usuarioId: string,
+    nome: string,
+    solicitanteId: string,
+    hitPoints: { current: number; maximum: number },
+  ) {
+    if (!this.tempoReal) return;
+    const { banco } = this.servicoBanco;
+
+    const ativas = await banco
+      .select({ sessaoId: sessoesJogo.id })
+      .from(sessoesJogo)
+      .leftJoin(convites, and(
+        eq(convites.sessaoId, sessoesJogo.id),
+        eq(convites.usuarioId, usuarioId),
+        eq(convites.status, 'accepted'),
+      ))
+      .where(and(
+        eq(sessoesJogo.status, 'active'),
+        or(eq(sessoesJogo.donoId, usuarioId), isNotNull(convites.id)),
+      ));
+
+    for (const { sessaoId } of ativas) {
+      const membros = await banco
+        .select({ id: convites.usuarioId })
+        .from(convites)
+        .where(and(eq(convites.sessaoId, sessaoId), eq(convites.status, 'accepted')));
+      const [dono] = await banco
+        .select({ ownerId: sessoesJogo.donoId })
+        .from(sessoesJogo)
+        .where(eq(sessoesJogo.id, sessaoId))
+        .limit(1);
+
+      const destinos = new Set(membros.map((membro) => membro.id));
+      if (dono) destinos.add(dono.ownerId);
+
+      const dados = {
+        sessaoId,
+        usuarioId,
+        nome,
+        current: hitPoints.current,
+        maximum: hitPoints.maximum,
+        por: solicitanteId,
+      };
+      await Promise.all(
+        [...destinos].map((destino) => this.tempoReal!.publicarParaUsuario(destino, 'mesa:vida', dados)),
+      );
+    }
+  }
+
+  private async gravar(usuarioId: string, conteudo: ConteudoFichaDto) {
+    const agora = new Date();
+    const normalizado = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    const [linha] = await this.servicoBanco.banco
+      .insert(fichas)
+      .values({
+        usuarioId,
+        conteudo: normalizado,
+        conteudoPendente: null,
+        pendenteEm: null,
+        atualizadoEm: agora,
+      })
+      .onConflictDoUpdate({
+        target: fichas.usuarioId,
+        set: {
+          conteudo: normalizado,
+          conteudoPendente: null,
+          pendenteEm: null,
+          atualizadoEm: agora,
+        },
+      })
+      .returning({ updatedAt: fichas.atualizadoEm });
+    return { content: normalizado, updatedAt: linha.updatedAt };
+  }
+
+  /** Perícias criadas pelo administrador, mescladas às perícias padrão da ficha. */
+  async listarPericias() {
+    return this.servicoBanco.banco
+      .select({
+        id: pericias.id,
+        key: pericias.chave,
+        name: pericias.nome,
+        ability: pericias.atributo,
+      })
+      .from(pericias)
+      .orderBy(pericias.nome);
+  }
+
+  async criarPericia(dados: CriarPericiaDto) {
+    const nome = dados.name.trim();
+    const existentes = await this.servicoBanco.banco
+      .select({ chave: pericias.chave, nome: pericias.nome })
+      .from(pericias);
+
+    if (existentes.length >= 43) {
+      throw new ConflictException('Limite de perícias personalizadas atingido (43).');
+    }
+    if (existentes.some((outra) => outra.nome.toLowerCase() === nome.toLowerCase())) {
+      throw new ConflictException('Já existe uma perícia com esse nome.');
+    }
+
+    const base = chaveDePericia(nome);
+    if (!base) throw new BadRequestException('Informe um nome com letras ou números para a perícia.');
+
+    const usadas = new Set<string>([...chavesPericias, ...existentes.map((outra) => outra.chave)]);
+    let chave = base;
+    for (let sufixo = 2; usadas.has(chave); sufixo += 1) chave = `${base}${sufixo}`;
+
+    const [criada] = await this.servicoBanco.banco
+      .insert(pericias)
+      .values({ chave, nome, atributo: dados.ability })
+      .returning({
+        id: pericias.id,
+        key: pericias.chave,
+        name: pericias.nome,
+        ability: pericias.atributo,
+      });
+    return criada;
+  }
+
+  async excluirPericia(periciaId: string) {
+    if (!isUUID(periciaId)) throw new NotFoundException('Perícia não encontrada.');
+    const removidas = await this.servicoBanco.banco
+      .delete(pericias)
+      .where(eq(pericias.id, periciaId))
+      .returning({ id: pericias.id });
+    if (removidas.length === 0) throw new NotFoundException('Perícia não encontrada.');
+    return { deleted: true };
+  }
+
+  private async chavesPericiasCustom() {
+    const linhas = await this.servicoBanco.banco.select({ chave: pericias.chave }).from(pericias);
+    return linhas.map((linha) => linha.chave);
+  }
+}

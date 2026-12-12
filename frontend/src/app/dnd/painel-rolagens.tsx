@@ -1,0 +1,124 @@
+'use client';
+
+import { useEffect, useActionState, useState } from 'react';
+import { rolar, type EstadoMesa } from './acoes-tempo-real';
+import type { ModoRolagem, Rolagem } from './dados-ficha';
+import { useSocketMesa, type EventoRolagem } from './tempo-real/conexao';
+
+const estadoInicial: EstadoMesa = { situacao: 'inicial', mensagem: '' };
+
+const dados = [20, 100, 12, 10, 8, 6, 4];
+
+function rotuloModificador(modifier: number) {
+  if (modifier === 0) return '';
+  return modifier > 0 ? `+${modifier}` : `${modifier}`;
+}
+
+function rotuloModo(mode: ModoRolagem) {
+  if (mode === 'advantage') return 'vantagem';
+  if (mode === 'disadvantage') return 'desvantagem';
+  return '';
+}
+
+type Props = {
+  sessaoId: string;
+  rolagens: Rolagem[];
+};
+
+export function PainelRolagens({ sessaoId, rolagens }: Props) {
+  const socket = useSocketMesa();
+  const [lista, setLista] = useState(rolagens);
+
+  const [estado, enviar, pendente] = useActionState(rolar, estadoInicial);
+
+  useEffect(() => setLista(rolagens), [rolagens]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const aoRolagem = (evento: EventoRolagem) => {
+      if (evento.sessaoId !== sessaoId) return;
+      setLista((atual) => (
+        atual.some((rolagem) => rolagem.id === evento.roll.id)
+          ? atual
+          : [evento.roll, ...atual].slice(0, 20)
+      ));
+    };
+    socket.on('mesa:rolagem', aoRolagem);
+    return () => {
+      socket.off('mesa:rolagem', aoRolagem);
+    };
+  }, [socket, sessaoId]);
+
+  return (
+    <section className="painel-dnd" aria-labelledby="titulo-rolagens">
+      <h2 id="titulo-rolagens">
+        Rolagens <span className="chip-status active">ao vivo</span>
+      </h2>
+      <p className="texto-dnd">
+        O dado rola no servidor e o resultado chega a mesa inteira na hora.
+      </p>
+
+      <form action={enviar} className="formulario-rolagem">
+        <input type="hidden" name="sessaoId" value={sessaoId} />
+        <label htmlFor="modificador-rolagem">Modificador</label>
+        <input
+          id="modificador-rolagem"
+          type="number"
+          name="modifier"
+          min={-99}
+          max={99}
+          defaultValue={0}
+        />
+        <fieldset className="modo-rolagem">
+          <legend>Modo</legend>
+          <label>
+            <input type="radio" name="mode" value="normal" defaultChecked />
+            Normal
+          </label>
+          <label>
+            <input type="radio" name="mode" value="advantage" />
+            Vantagem
+          </label>
+          <label>
+            <input type="radio" name="mode" value="disadvantage" />
+            Desvantagem
+          </label>
+        </fieldset>
+        {dados.map((faces) => (
+          <button key={faces} type="submit" name="faces" value={faces} disabled={pendente}>
+            d{faces}
+          </button>
+        ))}
+      </form>
+      {estado.mensagem && (
+        <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
+      )}
+
+      <ul className="lista-rolagens">
+        {lista.length === 0 && (
+          <li className="texto-dnd sem-condicao">Nenhuma rolagem ainda.</li>
+        )}
+        {lista.map((rolagem) => (
+          <li
+            key={rolagem.id}
+            className={
+              rolagem.result === rolagem.faces
+                ? 'critico'
+                : rolagem.result === 1
+                  ? 'fumble'
+                  : undefined
+            }
+          >
+            <strong>{rolagem.name}</strong>
+            <span className="detalhe-rolagem">
+              d{rolagem.faces}{rotuloModificador(rolagem.modifier)}
+              {rotuloModo(rolagem.mode) && ` · ${rotuloModo(rolagem.mode)}`}
+            </span>
+            <span className="valor-rolagem">{rolagem.total}</span>
+            <small>dado: {rolagem.result}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -1,0 +1,153 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796653311271,
+      "tag": "0000_init",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796653951844,
+      "tag": "0001_auth_and_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796654520164,
+      "tag": "0002_remove_demo_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796665377618,
+      "tag": "0003_fichas_personagem",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796668729666,
+      "tag": "0004_sessoes_convites",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796675267540,
+      "tag": "0005_sessoes_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796823443370,
+      "tag": "0006_fichas_aprovacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796824976020,
+      "tag": "0007_condicoes_sessao",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796827233929,
+      "tag": "0008_sessao_iniciativa_notas_rolagens",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796834042101,
+      "tag": "0009_xp_vantagem_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796835252462,
+      "tag": "0010_mapas_sessao",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796836183698,
+      "tag": "0011_aventuras",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796905733168,
+      "tag": "0012_mapas_pessoais",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796905733169,
+      "tag": "0013_mapas_arquivo_json",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796905733170,
+      "tag": "0014_favoritos",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796947200000,
+      "tag": "0015_pericias_customizadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796950800000,
+      "tag": "0016_bestiario_entidades",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796954400000,
+      "tag": "0017_mapas_aventura",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797090237119,
+      "tag": "0018_sprites_personalizados",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797097878617,
+      "tag": "0019_sessoes_aventura_mapa_combate",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797098955361,
+      "tag": "0020_npcs_aliados",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Param,
+  Patch,
+  Post,
+  Put,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
+import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM } from './aventuras.conteudo.js';
+import { ServicoAventuras } from './aventuras.service.js';
+import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
+
+@Controller('adventures')
+export class ControladorAventuras {
+  constructor(private readonly aventuras: ServicoAventuras) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  listar(@SessaoAtual() sessao: SessaoAtiva) {
+    return this.aventuras.listar(sessao.usuario.id);
+  }
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  criar(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: CriarAventuraDto) {
+    return this.aventuras.criar(sessao.usuario.id, dados);
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  obter(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.obter(sessao.usuario.id, id);
+  }
+
+  @Patch(':id')
+  @Header('Cache-Control', 'no-store')
+  renomear(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: RenomearAventuraDto) {
+    return this.aventuras.renomear(sessao.usuario.id, id, dados);
+  }
+
+  @Patch(':id/favorite')
+  @Header('Cache-Control', 'no-store')
+  favoritar(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: FavoritarAventuraDto) {
+    return this.aventuras.favoritar(sessao.usuario.id, id, dados);
+  }
+
+  @Delete(':id')
+  @Header('Cache-Control', 'no-store')
+  excluir(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.excluir(sessao.usuario.id, id);
+  }
+
+  @Post(':id/duplicate')
+  @Header('Cache-Control', 'no-store')
+  duplicar(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: DuplicarAventuraDto) {
+    return this.aventuras.duplicar(sessao.usuario.id, id, dados);
+  }
+
+  @Post(':id/items')
+  @Header('Cache-Control', 'no-store')
+  criarTexto(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: CriarItemTextoDto) {
+    return this.aventuras.criarTexto(sessao.usuario.id, id, dados);
+  }
+
+  @Get(':id/items/:itemId')
+  @Header('Cache-Control', 'no-store')
+  obterItem(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.aventuras.obterItem(sessao.usuario.id, id, itemId);
+  }
+
+  @Put(':id/items/:itemId')
+  @Header('Cache-Control', 'no-store')
+  salvarTexto(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dados: SalvarItemTextoDto,
+  ) {
+    return this.aventuras.salvarTexto(sessao.usuario.id, id, itemId, dados);
+  }
+
+  @Delete(':id/items/:itemId')
+  @Header('Cache-Control', 'no-store')
+  excluirItem(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.aventuras.excluirItem(sessao.usuario.id, id, itemId);
+  }
+
+  @Get(':id/entities')
+  @Header('Cache-Control', 'no-store')
+  listarEntidades(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.listarEntidades(sessao.usuario.id, id);
+  }
+
+  @Post(':id/entities')
+  @Header('Cache-Control', 'no-store')
+  criarEntidade(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: EntidadeDto) {
+    return this.aventuras.criarEntidade(sessao.usuario.id, id, dados);
+  }
+
+  @Put(':id/entities/:entityId')
+  @Header('Cache-Control', 'no-store')
+  atualizarEntidade(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('entityId') entityId: string,
+    @Body() dados: EntidadeDto,
+  ) {
+    return this.aventuras.atualizarEntidade(sessao.usuario.id, id, entityId, dados);
+  }
+
+  @Delete(':id/entities/:entityId')
+  @Header('Cache-Control', 'no-store')
+  excluirEntidade(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Param('entityId') entityId: string) {
+    return this.aventuras.excluirEntidade(sessao.usuario.id, id, entityId);
+  }
+
+  @Post(':id/images')
+  @Header('Cache-Control', 'no-store')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: LIMITE_IMAGEM_BYTES, files: 1 },
+    fileFilter: (_requisicao, arquivo, retorno) => {
+      if (MIMES_IMAGEM.includes(arquivo.mimetype as (typeof MIMES_IMAGEM)[number])) {
+        retorno(null, true);
+        return;
+      }
+      retorno(new BadRequestException('Formato não suportado. Use PNG, JPEG, WEBP ou GIF.'), false);
+    },
+  }))
+  enviarImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @UploadedFile() arquivo?: Express.Multer.File,
+  ) {
+    return this.aventuras.enviarImagem(sessao.usuario.id, id, arquivo);
+  }
+
+  @Get(':id/items/:itemId/image')
+  @Header('Cache-Control', 'private, max-age=300')
+  async obterImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+  ) {
+    const imagem = await this.aventuras.obterImagem(sessao.usuario.id, id, itemId);
+    return new StreamableFile(imagem.dados, {
+      type: imagem.tipo,
+      length: imagem.dados.length,
+    });
+  }
+}

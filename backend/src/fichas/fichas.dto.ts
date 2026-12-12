@@ -1,0 +1,84 @@
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import type { ChaveAtributo } from '../banco/esquema.js';
+import { chavesAtributos } from './fichas.conteudo.js';
+
+export class AtributosDto {
+  @IsInt() @Min(1) @Max(30) strength!: number;
+  @IsInt() @Min(1) @Max(30) dexterity!: number;
+  @IsInt() @Min(1) @Max(30) constitution!: number;
+  @IsInt() @Min(1) @Max(30) intelligence!: number;
+  @IsInt() @Min(1) @Max(30) wisdom!: number;
+  @IsInt() @Min(1) @Max(30) charisma!: number;
+}
+
+export class PontosDeVidaDto {
+  @IsInt() @Min(0) @Max(999) current!: number;
+  @IsInt() @Min(0) @Max(999) maximum!: number;
+}
+
+export class PericiaDto {
+  @IsString() @IsNotEmpty() @MaxLength(60) @Matches(/^[A-Za-z0-9]+$/) key!: string;
+  @IsInt() @Min(-99) @Max(99) value!: number;
+}
+
+export class CriarPericiaDto {
+  @IsString() @IsNotEmpty() @MaxLength(120) name!: string;
+  @IsIn(chavesAtributos) ability!: ChaveAtributo;
+}
+
+export class DefesasDto {
+  @IsInt() @Min(-99) @Max(99) base!: number;
+  @IsInt() @Min(-99) @Max(99) ac!: number;
+  @IsInt() @Min(-99) @Max(99) fortitude!: number;
+  @IsInt() @Min(-99) @Max(99) reflex!: number;
+  @IsInt() @Min(-99) @Max(99) will!: number;
+}
+
+export class PoderDto {
+  @IsString() @MaxLength(120) name!: string;
+  @IsString() @MaxLength(4000) description!: string;
+  @IsOptional() @IsInt() @Min(0) @Max(30) level!: number | null;
+}
+
+export class ConteudoFichaDto {
+  @IsString() @MaxLength(120) characterName!: string;
+  @IsString() @MaxLength(60) race!: string;
+  @IsString() @MaxLength(60) characterClass!: string;
+  @IsString() @MaxLength(60) background!: string;
+
+  @IsInt() @Min(1) @Max(20) level!: number;
+
+  @ValidateNested() @Type(() => AtributosDto) attributes!: AtributosDto;
+  @ValidateNested() @Type(() => PontosDeVidaDto) hitPoints!: PontosDeVidaDto;
+
+  @ValidateNested() @Type(() => DefesasDto) defenseExtras!: DefesasDto;
+  @IsInt() @Min(-10) @Max(30) initiative!: number;
+  @IsInt() @Min(0) @Max(120) speed!: number;
+
+  @IsArray() @ArrayMaxSize(6) @IsIn(chavesAtributos, { each: true }) savingThrows!: ChaveAtributo[];
+
+  @IsArray() @ArrayMaxSize(60)
+  @ValidateNested({ each: true }) @Type(() => PericiaDto) skills!: PericiaDto[];
+
+  @IsArray() @ArrayMaxSize(200)
+  @ValidateNested({ each: true }) @Type(() => PoderDto) powers!: PoderDto[];
+
+  @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true })
+  languages!: string[];
+
+  @IsString() @MaxLength(8000) history!: string;
+  @IsString() @MaxLength(4000) notes!: string;
+}
+
+export class AtualizarFichaDto {
+  @ValidateNested() @Type(() => ConteudoFichaDto) content!: ConteudoFichaDto;
+}
+
+export class AtualizarAnotacoesDto {
+  @IsString() @MaxLength(4000) notes!: string;
+}
+
+export class AtualizarVidaDto {
+  @IsInt() @Min(0) @Max(999) current!: number;
+}

@@ -1,0 +1,485 @@
+'use client';
+
+import Link from 'next/link';
+import { useActionState, useState } from 'react';
+import type { EstadoFicha } from './acoes-ficha';
+import {
+  atributos,
+  bonusProficiencia,
+  calcularDefesas,
+  defesas,
+  formatarBonus,
+  modificadorAtributo,
+  parDefesa,
+  paraInteiro,
+  pericias,
+  siglaAtributo,
+  valorPericia,
+  type ChaveAtributo,
+  type ChaveDefesa,
+  type ConteudoFicha,
+  type Pericia,
+} from './dados-ficha';
+
+type Props = {
+  conteudo: ConteudoFicha;
+  usuarioId?: string;
+  periciasCustom?: Pericia[];
+  caminhoDeVolta: string;
+  acao: (estado: EstadoFicha, formulario: FormData) => Promise<EstadoFicha>;
+  /** Campos ocultos adicionais enviados junto do formulário (ex.: npcId e kind). */
+  camposOcultos?: Record<string, string>;
+  /** Rótulo do primeiro campo, usado também para fichas de NPC/aliado. */
+  rotuloNome?: string;
+};
+
+export function FormularioFicha({
+  conteudo,
+  usuarioId = '',
+  periciasCustom = [],
+  caminhoDeVolta,
+  acao,
+  camposOcultos,
+  rotuloNome = 'Nome do personagem',
+}: Props) {
+  const [ficha, setFicha] = useState<ConteudoFicha>(conteudo);
+  const [estado, enviar, pendente] = useActionState<EstadoFicha, FormData>(acao, {
+    situacao: 'inicial',
+    mensagem: '',
+  });
+
+  const proficiencia = bonusProficiencia(ficha.level);
+  const defesasTotais = calcularDefesas(ficha);
+  const listaPericias = [...pericias, ...periciasCustom];
+
+  function atualizar(parcial: Partial<ConteudoFicha>) {
+    setFicha((atual) => ({ ...atual, ...parcial }));
+  }
+
+  function atualizarAtributo(chave: ChaveAtributo, valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      attributes: { ...atual.attributes, [chave]: paraInteiro(valor, 1, 30, 10) },
+    }));
+  }
+
+  function atualizarVida(campo: 'current' | 'maximum', valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      hitPoints: { ...atual.hitPoints, [campo]: paraInteiro(valor, 0, 999, 0) },
+    }));
+  }
+
+  function atualizarDefesa(campo: 'base' | ChaveDefesa, valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      defenseExtras: { ...atual.defenseExtras, [campo]: paraInteiro(valor, -99, 99, 0) },
+    }));
+  }
+
+  function alternarSalvaguarda(chave: ChaveAtributo) {
+    setFicha((atual) => ({
+      ...atual,
+      savingThrows: atual.savingThrows.includes(chave)
+        ? atual.savingThrows.filter((outra) => outra !== chave)
+        : [...atual.savingThrows, chave],
+    }));
+  }
+
+  function definirPericia(chave: string, valor: string) {
+    const pontuacao = paraInteiro(valor, -99, 99, 0);
+    setFicha((atual) => ({
+      ...atual,
+      skills: listaPericias.map((pericia) => ({
+        key: pericia.chave,
+        value: pericia.chave === chave
+          ? pontuacao
+          : (atual.skills.find((outra) => outra.key === pericia.chave)?.value ?? 0),
+      })),
+    }));
+  }
+
+  function removerPoder(indice: number) {
+    setFicha((atual) => ({ ...atual, powers: atual.powers.filter((_, posicao) => posicao !== indice) }));
+  }
+
+  function adicionarPoder() {
+    setFicha((atual) => ({
+      ...atual,
+      powers: [...atual.powers, { name: '', description: '', level: null }],
+    }));
+  }
+
+  function atualizarPoder(indice: number, parcial: Partial<ConteudoFicha['powers'][number]>) {
+    setFicha((atual) => ({
+      ...atual,
+      powers: atual.powers.map((poder, posicao) => (posicao === indice ? { ...poder, ...parcial } : poder)),
+    }));
+  }
+
+  function adicionarIdioma() {
+    setFicha((atual) => ({
+      ...atual,
+      languages: atual.languages.length >= 20 ? atual.languages : [...atual.languages, ''],
+    }));
+  }
+
+  function atualizarIdioma(indice: number, valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      languages: atual.languages.map((idioma, posicao) => (posicao === indice ? valor : idioma)),
+    }));
+  }
+
+  function removerIdioma(indice: number) {
+    setFicha((atual) => ({ ...atual, languages: atual.languages.filter((_, posicao) => posicao !== indice) }));
+  }
+
+  const conteudoParaSalvar = {
+    ...ficha,
+    powers: ficha.powers.filter((poder) => poder.name.trim() || poder.description.trim()),
+    languages: ficha.languages.map((idioma) => idioma.trim()).filter(Boolean),
+  };
+
+  return (
+    <form className="formulario-ficha" action={enviar}>
+      {camposOcultos && Object.entries(camposOcultos).map(([campo, valor]) => (
+        <input key={campo} type="hidden" name={campo} value={valor} />
+      ))}
+      <input type="hidden" name="usuarioId" value={usuarioId} />
+      <input type="hidden" name="conteudo" value={JSON.stringify(conteudoParaSalvar)} />
+
+      <section className="secao-formulario" aria-labelledby="titulo-identidade">
+        <h3 id="titulo-identidade">Identidade</h3>
+        <div className="grade-campos">
+          <label className="campo">
+            <span>{rotuloNome}</span>
+            <input
+              value={ficha.characterName}
+              maxLength={120}
+              placeholder="Ex.: Thorin, elfo da floresta"
+              onChange={(evento) => atualizar({ characterName: evento.target.value })}
+            />
+          </label>
+          <label className="campo">
+            <span>Raça</span>
+            <input value={ficha.race} maxLength={60} onChange={(evento) => atualizar({ race: evento.target.value })} />
+          </label>
+          <label className="campo">
+            <span>Classe</span>
+            <input
+              value={ficha.characterClass}
+              maxLength={60}
+              onChange={(evento) => atualizar({ characterClass: evento.target.value })}
+            />
+          </label>
+          <label className="campo">
+            <span>Antecedente</span>
+            <input
+              value={ficha.background}
+              maxLength={60}
+              onChange={(evento) => atualizar({ background: evento.target.value })}
+            />
+          </label>
+          <label className="campo">
+            <span>Nível</span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={ficha.level}
+              onChange={(evento) => atualizar({ level: paraInteiro(evento.target.value, 1, 20, 1) })}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-recursos-edicao">
+        <h3 id="titulo-recursos-edicao">Recursos</h3>
+        <div className="grade-campos">
+          <label className="campo">
+            <span>Iniciativa</span>
+            <input
+              type="number"
+              min={-10}
+              max={30}
+              value={ficha.initiative}
+              onChange={(evento) => atualizar({ initiative: paraInteiro(evento.target.value, -10, 30, 0) })}
+            />
+          </label>
+          <label className="campo">
+            <span>Deslocamento (pés)</span>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={ficha.speed}
+              onChange={(evento) => atualizar({ speed: paraInteiro(evento.target.value, 0, 120, 30) })}
+            />
+          </label>
+          <label className="campo">
+            <span>PV atuais</span>
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={ficha.hitPoints.current}
+              onChange={(evento) => atualizarVida('current', evento.target.value)}
+            />
+          </label>
+          <label className="campo">
+            <span>PV máximo</span>
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={ficha.hitPoints.maximum}
+              onChange={(evento) => atualizarVida('maximum', evento.target.value)}
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-defesas-edicao">
+        <h3 id="titulo-defesas-edicao">Defesas</h3>
+        <p className="descricao-secao">
+          Total = base + melhor modificador do par de atributos + ⌊nível/2⌋ + bônus extra da defesa.
+        </p>
+        <label className="campo campo-estreito">
+          <span>Base das defesas (ex.: 10)</span>
+          <input
+            type="number"
+            min={-99}
+            max={99}
+            value={ficha.defenseExtras.base}
+            onChange={(evento) => atualizarDefesa('base', evento.target.value)}
+          />
+        </label>
+        <div className="lista-edicao">
+          {defesas.map((defesa) => (
+            <label key={defesa.chave} className="linha-edicao">
+              <input
+                type="number"
+                className="entrada-numerica"
+                min={-99}
+                max={99}
+                value={ficha.defenseExtras[defesa.chave]}
+                aria-label={`Bônus extra de ${defesa.nome}`}
+                onChange={(evento) => atualizarDefesa(defesa.chave, evento.target.value)}
+              />
+              <span className="nome">{defesa.nome}</span>
+              <span className="attr">{parDefesa(defesa)}</span>
+              <span className="valor">{defesasTotais[defesa.chave]}</span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-atributos-edicao">
+        <h3 id="titulo-atributos-edicao">Atributos</h3>
+        <div className="grade-edicao-atributos">
+          {atributos.map((atributo) => (
+            <label key={atributo.chave} className="campo campo-atributo">
+              <span>{atributo.nome}</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={ficha.attributes[atributo.chave]}
+                onChange={(evento) => atualizarAtributo(atributo.chave, evento.target.value)}
+              />
+              <small className="valor-calculado" title={`Modificador de ${atributo.nome}`}>
+                {formatarBonus(modificadorAtributo(ficha.attributes[atributo.chave]))}
+              </small>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-salvaguardas-edicao">
+        <h3 id="titulo-salvaguardas-edicao">Testes de resistência</h3>
+        <div className="lista-edicao">
+          {atributos.map((atributo) => {
+            const proficiente = ficha.savingThrows.includes(atributo.chave);
+            const bonus = modificadorAtributo(ficha.attributes[atributo.chave]) + (proficiente ? proficiencia : 0);
+            return (
+              <label key={atributo.chave} className="linha-edicao">
+                <input
+                  type="checkbox"
+                  checked={proficiente}
+                  onChange={() => alternarSalvaguarda(atributo.chave)}
+                />
+                <span className="nome">{atributo.nome}</span>
+                <span className="attr">{atributo.sigla}</span>
+                <span className="valor">{formatarBonus(bonus)}</span>
+              </label>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-pericias-edicao">
+        <h3 id="titulo-pericias-edicao">Perícias</h3>
+        <div className="lista-edicao">
+          {listaPericias.map((pericia) => (
+            <label key={pericia.chave} className="linha-edicao">
+              <input
+                type="number"
+                className="entrada-numerica"
+                min={-99}
+                max={99}
+                value={valorPericia(ficha, pericia.chave)}
+                aria-label={`Pontuação de ${pericia.nome}`}
+                onChange={(evento) => definirPericia(pericia.chave, evento.target.value)}
+              />
+              <span className="nome">{pericia.nome}</span>
+              <span className="attr">{siglaAtributo(pericia.atributo)}</span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-poderes-edicao">
+        <h3 id="titulo-poderes-edicao">Magias, habilidades e poderes</h3>
+        <p className="descricao-secao">
+          Adicione quantas quiser. O nome é o único campo obrigatório; o nível é opcional.
+        </p>
+        {ficha.powers.length === 0 ? (
+          <p className="texto-vazio-edicao">Nenhuma magia ou poder adicionado ainda.</p>
+        ) : (
+          <div className="lista-poderes-edicao">
+            {ficha.powers.map((poder, indice) => (
+              <div className="cartao-poder-edicao" key={indice}>
+                <div className="grade-campos">
+                  <label className="campo">
+                    <span>Nome</span>
+                    <input
+                      value={poder.name}
+                      maxLength={120}
+                      placeholder="Ex.: Bola de fogo"
+                      onChange={(evento) => atualizarPoder(indice, { name: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo campo-estreito">
+                    <span>Nível (opcional)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={poder.level ?? ''}
+                      placeholder="—"
+                      onChange={(evento) => {
+                        const valorDigitado = evento.target.value.trim();
+                        atualizarPoder(indice, {
+                          level: valorDigitado === '' ? null : paraInteiro(valorDigitado, 0, 30, 0),
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                <label className="campo">
+                  <span>Descrição</span>
+                  <textarea
+                    rows={3}
+                    maxLength={4000}
+                    value={poder.description}
+                    placeholder="Efeito, alcance, dano, custo…"
+                    onChange={(evento) => atualizarPoder(indice, { description: evento.target.value })}
+                  />
+                </label>
+                <div className="acoes-poder">
+                  <button
+                    type="button"
+                    className="botao-dnd-secundario perigo remover-poder"
+                    onClick={() => removerPoder(indice)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <button type="button" className="botao-dnd-secundario adicionar-poder" onClick={adicionarPoder}>
+          + Adicionar magia/poder
+        </button>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-idiomas-edicao">
+        <h3 id="titulo-idiomas-edicao">Idiomas</h3>
+        <p className="descricao-secao">Até 20 idiomas. Campos em branco não são salvos.</p>
+        {ficha.languages.length > 0 && (
+          <div className="lista-idiomas-edicao">
+            {ficha.languages.map((idioma, indice) => (
+              <div className="linha-idioma" key={indice}>
+                <input
+                  className="entrada-idioma"
+                  value={idioma}
+                  maxLength={60}
+                  placeholder="Ex.: Comum, Élfico"
+                  aria-label={`Idioma ${indice + 1}`}
+                  onChange={(evento) => atualizarIdioma(indice, evento.target.value)}
+                />
+                <button
+                  type="button"
+                  className="botao-dnd-secundario perigo remover-idioma"
+                  onClick={() => removerIdioma(indice)}
+                >
+                  Remover
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="botao-dnd-secundario adicionar-idioma"
+          onClick={adicionarIdioma}
+          disabled={ficha.languages.length >= 20}
+        >
+          + Adicionar idioma
+        </button>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-historia-edicao">
+        <h3 id="titulo-historia-edicao">História do personagem</h3>
+        <label className="campo">
+          <span>História, origem e objetivos</span>
+          <textarea
+            rows={6}
+            maxLength={8000}
+            value={ficha.history}
+            placeholder="Conte de onde o personagem veio, o que busca e o que já viveu…"
+            onChange={(evento) => atualizar({ history: evento.target.value })}
+          />
+        </label>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-observacoes-edicao">
+        <h3 id="titulo-observacoes-edicao">Condições e observações</h3>
+        <label className="campo">
+          <span>Condições, equipamento e notas</span>
+          <textarea
+            rows={4}
+            maxLength={4000}
+            value={ficha.notes}
+            placeholder="Ex.: Envenenado, poção de cura, ouro restante…"
+            onChange={(evento) => atualizar({ notes: evento.target.value })}
+          />
+        </label>
+      </section>
+
+      <div className="acoes-formulario">
+        <button type="submit" className="botao-dnd" disabled={pendente}>
+          {pendente ? 'Salvando…' : 'Salvar ficha'}
+        </button>
+        <Link href={caminhoDeVolta} className="botao-dnd-secundario">
+          Cancelar
+        </Link>
+        <p className={`aviso ${estado.situacao}`} aria-live="polite">
+          {estado.mensagem}
+        </p>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,188 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+export type TipoElementoMapa = 'sprite' | 'titulo';
+
+export class ReferenciaElementoDto {
+  @IsIn(['criatura', 'entidade'])
+  tipo!: 'criatura' | 'entidade';
+
+  // Id no banco (uuid) ou "base:<nome>" para criaturas nativas do bestiário.
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(140)
+  id!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  nome!: string;
+}
+
+export class DestinoElementoDto {
+  @IsUUID()
+  mapaId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  nome!: string;
+}
+
+export class ElementoMapaPessoalDto {
+  @IsUUID()
+  id!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name!: string;
+
+  @IsIn(['sprite', 'titulo'])
+  tipo!: TipoElementoMapa;
+
+  @IsOptional()
+  @IsIn(['monstro', 'aliado', 'bau', 'porta', 'armadilha', 'marcador'])
+  icon?: string | null;
+
+  @IsOptional()
+  @Matches(/^#[0-9A-Fa-f]{6}$/, {
+    message: 'A cor deve estar no formato hexadecimal (ex: #ff0000).',
+  })
+  cor?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  titulo?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(6)
+  @Max(128)
+  fonte?: number | null;
+
+  @IsOptional()
+  @IsUUID()
+  spriteId?: string | null;
+
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  column!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  row!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  hpCurrent?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  hpMax?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  loot?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  attacks?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ReferenciaElementoDto)
+  referencia?: ReferenciaElementoDto | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DestinoElementoDto)
+  destino?: DestinoElementoDto | null;
+}
+
+export class CriarPastaMapaDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+}
+
+export class RenomearPastaMapaDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+}
+
+export class CriarMapaPessoalDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @IsOptional()
+  @IsUUID()
+  folderId?: string | null;
+}
+
+export class AtualizarMapaPessoalDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsUUID()
+  folderId?: string | null;
+}
+
+export class SalvarMapaPessoalDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @IsOptional()
+  chao?: Record<string, string>;
+
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ElementoMapaPessoalDto)
+  elements!: ElementoMapaPessoalDto[];
+}
+
+export class FavoritarMapaDto {
+  @IsBoolean()
+  favorite!: boolean;
+}

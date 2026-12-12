@@ -1,0 +1,119 @@
+import { Body, Controller, Delete, ForbiddenException, Get, Header, Param, Post, Put } from '@nestjs/common';
+import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
+import { AtualizarAnotacoesDto, AtualizarFichaDto, AtualizarVidaDto, CriarPericiaDto } from './fichas.dto.js';
+import { ServicoFichas } from './fichas.service.js';
+
+function exigirMestre(sessao: SessaoAtiva) {
+  if (sessao.usuario.role !== 'admin' && !sessao.usuario.isMaster) {
+    throw new ForbiddenException('Apenas mestres podem executar esta ação.');
+  }
+}
+
+@Controller('sheets')
+export class ControladorFichas {
+  constructor(private readonly fichas: ServicoFichas) {}
+
+  @Get('me')
+  @Header('Cache-Control', 'no-store')
+  obterMinha(@SessaoAtual() sessao: SessaoAtiva) {
+    return this.fichas.obterPropria(sessao.usuario.id);
+  }
+
+  @Put('me')
+  @Header('Cache-Control', 'no-store')
+  salvarMinha(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarFichaDto) {
+    return this.fichas.salvarPropria(sessao.usuario.id, dados.content);
+  }
+
+  @Put('me/notes')
+  @Header('Cache-Control', 'no-store')
+  salvarMinhasAnotacoes(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarAnotacoesDto) {
+    return this.fichas.salvarAnotacoes(sessao.usuario.id, dados.notes);
+  }
+
+  @Put('me/hp')
+  @Header('Cache-Control', 'no-store')
+  salvarMinhaVida(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarVidaDto) {
+    return this.fichas.atualizarVidaPropria(sessao.usuario.id, dados.current);
+  }
+
+  @Get('skills')
+  @Header('Cache-Control', 'no-store')
+  listarPericias() {
+    return this.fichas.listarPericias();
+  }
+
+  @Post('skills')
+  @Header('Cache-Control', 'no-store')
+  criarPericia(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: CriarPericiaDto) {
+    exigirMestre(sessao);
+    return this.fichas.criarPericia(dados);
+  }
+
+  @Delete('skills/:id')
+  @Header('Cache-Control', 'no-store')
+  excluirPericia(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    exigirMestre(sessao);
+    return this.fichas.excluirPericia(id);
+  }
+}
+
+@Controller('admin/sheets')
+export class ControladorFichasAdmin {
+  constructor(private readonly fichas: ServicoFichas) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  listar(@SessaoAtual() sessao: SessaoAtiva) {
+    exigirMestre(sessao);
+    return this.fichas.listar();
+  }
+
+  @Get(':usuarioId')
+  @Header('Cache-Control', 'no-store')
+  obter(@SessaoAtual() sessao: SessaoAtiva, @Param('usuarioId') usuarioId: string) {
+    exigirMestre(sessao);
+    return this.fichas.obterDeUsuario(usuarioId, sessao.usuario.role === 'admin');
+  }
+
+  @Put(':usuarioId')
+  @Header('Cache-Control', 'no-store')
+  salvar(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('usuarioId') usuarioId: string,
+    @Body() dados: AtualizarFichaDto,
+  ) {
+    exigirMestre(sessao);
+    return this.fichas.salvarDeUsuario(usuarioId, dados.content, sessao.usuario.role === 'admin');
+  }
+
+  @Put(':usuarioId/hp')
+  @Header('Cache-Control', 'no-store')
+  salvarVida(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('usuarioId') usuarioId: string,
+    @Body() dados: AtualizarVidaDto,
+  ) {
+    exigirMestre(sessao);
+    return this.fichas.atualizarVidaDeUsuario(
+      usuarioId,
+      dados.current,
+      sessao.usuario.id,
+      sessao.usuario.role === 'admin',
+    );
+  }
+
+  @Post(':usuarioId/approve')
+  @Header('Cache-Control', 'no-store')
+  aprovar(@SessaoAtual() sessao: SessaoAtiva, @Param('usuarioId') usuarioId: string) {
+    exigirMestre(sessao);
+    return this.fichas.aprovar(usuarioId);
+  }
+
+  @Post(':usuarioId/reject')
+  @Header('Cache-Control', 'no-store')
+  rejeitar(@SessaoAtual() sessao: SessaoAtiva, @Param('usuarioId') usuarioId: string) {
+    exigirMestre(sessao);
+    return this.fichas.rejeitar(usuarioId);
+  }
+}

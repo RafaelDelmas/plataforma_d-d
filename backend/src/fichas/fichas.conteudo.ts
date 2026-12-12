@@ -1,0 +1,182 @@
+import type { ChaveAtributo, ConteudoFicha } from '../banco/esquema.js';
+
+export const chavesAtributos: ChaveAtributo[] = [
+  'strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma',
+];
+
+export const chavesPericias = [
+  'acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'stealth',
+  'history', 'intimidation', 'investigation', 'medicine', 'nature', 'perception',
+  'performance', 'persuasion', 'sleightOfHand', 'religion', 'survival',
+] as const;
+
+const periciasValidas = new Set<string>(chavesPericias);
+const atributosValidos = new Set<string>(chavesAtributos);
+
+/** Atributo de cada perícia padrão, usado só para converter fichas antigas com grau 0/1/2. */
+const atributosPorPericia: Record<string, ChaveAtributo> = {
+  acrobatics: 'dexterity',
+  animalHandling: 'wisdom',
+  arcana: 'intelligence',
+  athletics: 'strength',
+  deception: 'charisma',
+  stealth: 'dexterity',
+  history: 'intelligence',
+  intimidation: 'charisma',
+  investigation: 'intelligence',
+  medicine: 'wisdom',
+  nature: 'intelligence',
+  perception: 'wisdom',
+  performance: 'charisma',
+  persuasion: 'charisma',
+  sleightOfHand: 'dexterity',
+  religion: 'intelligence',
+  survival: 'wisdom',
+};
+
+/** Gera a chave interna de uma perícia criada pelo administrador (ex.: "Pilotagem Mecânica" → "pilotagemmecanica"). */
+export function chaveDePericia(nome: string) {
+  return nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 60);
+}
+
+export function conteudoPadrao(): ConteudoFicha {
+  return {
+    characterName: '',
+    race: '',
+    characterClass: '',
+    background: '',
+    level: 1,
+    attributes: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
+    hitPoints: { current: 0, maximum: 0 },
+    defenseExtras: { base: 0, ac: 0, fortitude: 0, reflex: 0, will: 0 },
+    initiative: 0,
+    speed: 30,
+    savingThrows: [],
+    skills: chavesPericias.map((key) => ({ key, value: 0 })),
+    powers: [],
+    languages: [],
+    history: '',
+    notes: '',
+  };
+}
+
+function texto(valor: unknown, padrao: string, maximo: number) {
+  return typeof valor === 'string' ? valor.slice(0, maximo) : padrao;
+}
+
+function numero(valor: unknown, padrao: number, minimo: number, maximo: number) {
+  const convertido = Number(valor);
+  return Number.isFinite(convertido) ? Math.min(Math.max(convertido, minimo), maximo) : padrao;
+}
+
+/** Fichas antigas guardavam o grau de proficiência (0/1/2); converte para o valor numérico da perícia. */
+function valorDePericia(
+  pericia: { value?: unknown; rank?: unknown },
+  chave: string,
+  atributos: Record<ChaveAtributo, number>,
+  bonusProficiencia: number,
+) {
+  const valor = Number(pericia.value);
+  if (pericia.value !== undefined && pericia.value !== null && Number.isFinite(valor)) {
+    return Math.min(Math.max(Math.trunc(valor), -99), 99);
+  }
+  const grau = Math.min(Math.max(Math.trunc(Number(pericia.rank)) || 0, 0), 2);
+  const atributo = atributosPorPericia[chave];
+  const modificador = atributo ? Math.floor((atributos[atributo] - 10) / 2) : 0;
+  return Math.min(Math.max(modificador + grau * bonusProficiencia, -99), 99);
+}
+
+export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []): ConteudoFicha {
+  const base = conteudoPadrao();
+  if (!bruto || typeof bruto !== 'object') return base;
+  const parcial = bruto as Partial<ConteudoFicha>;
+  const atributosBrutos = parcial.attributes;
+  const vida = parcial.hitPoints;
+  const defesasBrutas = parcial.defenseExtras;
+  const validas = chavesExtras.length > 0
+    ? new Set<string>([...periciasValidas, ...chavesExtras])
+    : periciasValidas;
+  const nivel = numero(parcial.level, base.level, 1, 20);
+  const atributosNormalizados: Record<ChaveAtributo, number> = {
+    strength: numero(atributosBrutos?.strength, 10, 1, 30),
+    dexterity: numero(atributosBrutos?.dexterity, 10, 1, 30),
+    constitution: numero(atributosBrutos?.constitution, 10, 1, 30),
+    intelligence: numero(atributosBrutos?.intelligence, 10, 1, 30),
+    wisdom: numero(atributosBrutos?.wisdom, 10, 1, 30),
+    charisma: numero(atributosBrutos?.charisma, 10, 1, 30),
+  };
+  const bonusProficiencia = 2 + Math.floor((nivel - 1) / 4);
+  const periciasBrutas = Array.isArray(parcial.skills)
+    ? (parcial.skills as unknown as { key?: unknown; value?: unknown; rank?: unknown }[])
+    : null;
+  const poderesBrutos = parcial.powers as unknown;
+  const listaPoderes: { name?: unknown; description?: unknown; level?: unknown }[] = Array.isArray(poderesBrutos)
+    ? poderesBrutos
+    : typeof poderesBrutos === 'string' && poderesBrutos.trim()
+      ? [{ name: 'Poderes e traços', description: poderesBrutos, level: null }]
+      : [];
+
+  return {
+    characterName: texto(parcial.characterName, base.characterName, 120),
+    race: texto(parcial.race, base.race, 60),
+    characterClass: texto(parcial.characterClass, base.characterClass, 60),
+    background: texto(parcial.background, base.background, 60),
+    level: nivel,
+    attributes: atributosNormalizados,
+    hitPoints: {
+      current: numero(vida?.current, 0, 0, 999),
+      maximum: numero(vida?.maximum, 0, 0, 999),
+    },
+    defenseExtras: {
+      base: numero(defesasBrutas?.base, 0, -99, 99),
+      ac: numero(defesasBrutas?.ac, 0, -99, 99),
+      fortitude: numero(defesasBrutas?.fortitude, 0, -99, 99),
+      reflex: numero(defesasBrutas?.reflex, 0, -99, 99),
+      will: numero(defesasBrutas?.will, 0, -99, 99),
+    },
+    initiative: numero(parcial.initiative, 0, -10, 30),
+    speed: numero(parcial.speed, 30, 0, 120),
+    savingThrows: Array.isArray(parcial.savingThrows)
+      ? [...new Set(parcial.savingThrows.filter((chave): chave is ChaveAtributo => atributosValidos.has(String(chave))))]
+      : [],
+    skills: periciasBrutas
+      ? periciasBrutas
+          .filter((pericia) => !!pericia && typeof pericia.key === 'string' && validas.has(pericia.key))
+          .map((pericia) => ({
+            key: pericia.key as string,
+            value: valorDePericia(pericia, pericia.key as string, atributosNormalizados, bonusProficiencia),
+          }))
+          .filter((pericia, indice, lista) => lista.findIndex((outra) => outra.key === pericia.key) === indice)
+      : [],
+    powers: listaPoderes
+      .filter((poder) => !!poder && typeof poder === 'object')
+      .slice(0, 200)
+      .map((poder) => {
+        const nivelPoder = Number(poder.level);
+        return {
+          name: texto(poder.name, '', 120),
+          description: texto(poder.description, '', 4000),
+          level:
+            poder.level === null || poder.level === undefined || poder.level === '' || !Number.isFinite(nivelPoder)
+              ? null
+              : Math.min(Math.max(Math.trunc(nivelPoder), 0), 30),
+        };
+      })
+      .filter((poder) => poder.name.trim().length > 0 || poder.description.trim().length > 0),
+    languages: Array.isArray(parcial.languages)
+      ? [...new Set(
+          parcial.languages
+            .filter((idioma): idioma is string => typeof idioma === 'string')
+            .map((idioma) => idioma.trim().slice(0, 60))
+            .filter((idioma) => idioma.length > 0),
+        )].slice(0, 20)
+      : [],
+    history: texto(parcial.history, '', 8000),
+    notes: texto(parcial.notes, base.notes, 4000),
+  };
+}
