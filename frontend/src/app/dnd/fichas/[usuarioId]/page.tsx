@@ -5,8 +5,10 @@ import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { aprovarFicha, rejeitarFicha, salvarFicha } from '../../acoes-ficha';
 import { atributos, calcularDefesas, normalizarConteudo, type FichaDeUsuario } from '../../dados-ficha';
+import type { ItemCatalogoAventura } from '../../dados-itens';
 import { carregarPericiasCustom } from '../../carregar-pericias';
 import { FormularioFicha } from '../../formulario-ficha';
+import { PainelInventario } from '../../painel-inventario';
 
 export const metadata: Metadata = { title: 'Editar Ficha | D&D' };
 
@@ -55,6 +57,16 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
   const periciasCustom = await carregarPericiasCustom();
   const pendente = ficha.pendingAt ? normalizarConteudo(ficha.pendingContent, periciasCustom) : null;
 
+  const aventuraDaSessao = ficha.liveSession?.adventureId;
+  const respostaCatalogo = aventuraDaSessao
+    ? await requisitarApi(
+        `/adventures/${encodeURIComponent(aventuraDaSessao)}/catalog`,
+        undefined,
+        token,
+      ).catch(() => null)
+    : null;
+  const catalogo: ItemCatalogoAventura[] = respostaCatalogo?.ok ? await respostaCatalogo.json() : [];
+
   return (
     <main className="pagina-dnd">
       <header>
@@ -94,6 +106,9 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
               <><br />Poderes: {recortar(pendente.powers.map((poder) => poder.name.trim() || 'Sem nome').join(' · '))}</>
             )}
             {pendente.languages.length > 0 && (<><br />Idiomas: {pendente.languages.join(' · ')}</>)}
+            {pendente.inventory.length > 0 && (
+              <><br />Itens: {recortar(pendente.inventory.map((item) => `${item.name}${item.quantity > 1 ? ` ×${item.quantity}` : ''}`).join(' · '))}</>
+            )}
             {pendente.history.trim() && (<><br />História: {recortar(pendente.history)}</>)}
             {pendente.notes.trim() && (<><br />Anotações: {recortar(pendente.notes)}</>)}
           </div>
@@ -109,6 +124,16 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
           </div>
         </section>
       )}
+
+      <PainelInventario
+        itens={normalizarConteudo(ficha.content, periciasCustom).inventory}
+        podeEditar={ficha.editable}
+        usuarioId={usuarioId}
+        donoId={usuarioId}
+        catalogo={catalogo}
+        titulo={`Inventário de ${ficha.user.name}`}
+        descricao="Durante a sessão, o mestre e o jogador podem adicionar ou remover itens diretamente. Fora da sessão, o inventário fica somente leitura (o administrador pode editar a qualquer momento)."
+      />
 
       {ficha.editable ? (
         <>

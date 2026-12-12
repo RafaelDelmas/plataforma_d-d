@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../../../infraestrutura/sessao';
 import type { Aventura, EntidadeAventura } from '../../../../dados-aventuras';
+import type { ItemCatalogoAventura } from '../../../../dados-itens';
 import {
   criaturasBestiario,
   mapearCriaturasApi,
@@ -72,17 +73,19 @@ export default async function PaginaMapaAventura({
     );
   }
 
-  const [respostaPastas, respostaMapas, respostaEntidades, respostaCriaturas] = await Promise.all([
+  const [respostaPastas, respostaMapas, respostaEntidades, respostaCriaturas, respostaItens] = await Promise.all([
     requisitarApi(`/adventures/${encodeURIComponent(id)}/map-folders`, undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/maps`, undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/entities`, undefined, token).catch(() => null),
     requisitarApi('/bestiary', undefined, token).catch(() => null),
+    requisitarApi(`/adventures/${encodeURIComponent(id)}/catalog`, undefined, token).catch(() => null),
   ]);
 
   const mapa = await respostaMapa.json() as MapaAventura;
   const pastas: PastaMapaAventura[] = respostaPastas?.ok ? await respostaPastas.json() : [];
   const mapas: ResumoMapaAventura[] = respostaMapas?.ok ? await respostaMapas.json() : [];
   const entidades: EntidadeAventura[] = respostaEntidades?.ok ? await respostaEntidades.json() : [];
+  const itens = respostaItens?.ok ? await respostaItens.json() as ItemCatalogoAventura[] : [];
   const criaturas = respostaCriaturas?.ok
     ? [...criaturasBestiario, ...mapearCriaturasApi(await respostaCriaturas.json() as CriaturaBestiarioApi[])]
     : criaturasBestiario;
@@ -142,6 +145,7 @@ export default async function PaginaMapaAventura({
             entidades: entidades.map((entidade) => ({ id: entidade.id, name: entidade.name })),
             criaturas,
             mapas: mapas.map((item) => ({ id: item.id, name: item.name })),
+            itens,
           }}
         />
       </div>

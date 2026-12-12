@@ -44,6 +44,28 @@ export class DestinoElementoDto {
   nome!: string;
 }
 
+export class ItemLootDto {
+  // Aponta para o catálogo da aventura; null em mapas pessoais ou itens manuais.
+  @IsOptional()
+  @IsUUID()
+  itemId?: string | null;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  nome!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(999)
+  quantidade!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  descricao?: string | null;
+}
+
 export class ElementoMapaPessoalDto {
   @IsUUID()
   id!: string;
@@ -57,7 +79,8 @@ export class ElementoMapaPessoalDto {
   tipo!: TipoElementoMapa;
 
   @IsOptional()
-  @IsIn(['monstro', 'aliado', 'bau', 'porta', 'armadilha', 'marcador'])
+  @IsString()
+  @MaxLength(40)
   icon?: string | null;
 
   @IsOptional()
@@ -107,6 +130,13 @@ export class ElementoMapaPessoalDto {
   @IsString()
   @MaxLength(2000)
   loot?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ItemLootDto)
+  lootItems?: ItemLootDto[];
 
   @IsOptional()
   @IsString()

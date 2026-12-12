@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { IniciativaMesa, MapaCombate, MapaXp, Mensagem, Rolagem } from '../dados-ficha';
+import type { CronometroSessao, IniciativaMesa, MapaCombate, MapaXp, Mensagem, Rolagem } from '../dados-ficha';
+import type { ItemInventario } from '../dados-itens';
 
 export type EventoVida = {
   sessaoId: string;
@@ -52,6 +53,19 @@ export type EventoMensagem = {
 export type EventoCombate = {
   sessaoId: string;
   map: MapaCombate;
+};
+
+export type EventoCronometro = {
+  sessaoId: string;
+  timer: CronometroSessao | null;
+};
+
+export type EventoInventario = {
+  sessaoId: string;
+  usuarioId: string;
+  nome: string;
+  inventory: ItemInventario[];
+  por: string;
 };
 
 /**

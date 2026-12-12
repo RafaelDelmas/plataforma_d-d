@@ -17,7 +17,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM } from './aventuras.conteudo.js';
 import { ServicoAventuras } from './aventuras.service.js';
-import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
+import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, ItemCatalogoDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
 
 @Controller('adventures')
 export class ControladorAventuras {
@@ -121,6 +121,45 @@ export class ControladorAventuras {
   @Header('Cache-Control', 'no-store')
   excluirEntidade(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Param('entityId') entityId: string) {
     return this.aventuras.excluirEntidade(sessao.usuario.id, id, entityId);
+  }
+
+  @Get(':id/catalog')
+  @Header('Cache-Control', 'no-store')
+  listarCatalogo(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.listarItensCatalogo(sessao.usuario.id, id);
+  }
+
+  @Post(':id/catalog')
+  @Header('Cache-Control', 'no-store')
+  criarItemCatalogo(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: ItemCatalogoDto) {
+    return this.aventuras.criarItemCatalogo(sessao.usuario.id, id, dados);
+  }
+
+  @Post(':id/catalog/defaults')
+  @Header('Cache-Control', 'no-store')
+  restaurarItensPadrao(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.restaurarItensPadrao(sessao.usuario.id, id);
+  }
+
+  @Put(':id/catalog/:itemId')
+  @Header('Cache-Control', 'no-store')
+  atualizarItemCatalogo(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dados: ItemCatalogoDto,
+  ) {
+    return this.aventuras.atualizarItemCatalogo(sessao.usuario.id, id, itemId, dados);
+  }
+
+  @Delete(':id/catalog/:itemId')
+  @Header('Cache-Control', 'no-store')
+  excluirItemCatalogo(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+  ) {
+    return this.aventuras.excluirItemCatalogo(sessao.usuario.id, id, itemId);
   }
 
   @Post(':id/images')

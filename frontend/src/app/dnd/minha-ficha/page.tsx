@@ -7,6 +7,7 @@ import { MarcaDado } from '../../marca-dado';
 import { BotaoImprimir } from '../botao-imprimir';
 import { carregarPericiasCustom } from '../carregar-pericias';
 import { FormularioAnotacoes } from '../formulario-anotacoes';
+import { PainelInventario } from '../painel-inventario';
 import { PainelVida } from '../painel-vida';
 import {
   atributos,
@@ -184,6 +185,7 @@ export default async function PaginaMinhaFicha() {
         <a href="#atributos">Atributos</a>
         <a href="#defesas">Defesas</a>
         <a href="#pericias">Perícias</a>
+        <a href="#itens">Itens</a>
         <a href="#poderes">Poderes</a>
         <a href="#idiomas">Idiomas</a>
         <a href="#historia">História</a>
@@ -335,6 +337,16 @@ export default async function PaginaMinhaFicha() {
               <span>Edite a ficha para adicionar magias, habilidades e poderes.</span>
             </div>
           )}
+        </section>
+
+        <section className="largo-ficha" id="itens">
+          <PainelInventario
+            itens={ficha.inventory}
+            podeEditar={Boolean(sessaoAoVivo)}
+            donoId={usuario.id}
+            sessaoId={sessaoAoVivo?.id ?? null}
+            titulo="Itens e equipamento"
+          />
         </section>
 
         <section className="painel-dnd largo-ficha" aria-labelledby="titulo-idiomas" id="idiomas">

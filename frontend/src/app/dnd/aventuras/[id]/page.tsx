@@ -158,6 +158,19 @@ export default async function PaginaAventura({
             </div>
           </section>
 
+          <section className="painel-dnd" aria-labelledby="titulo-catalogo-itens">
+            <h2 id="titulo-catalogo-itens">Catálogo de itens e loot</h2>
+            <p className="texto-dnd">
+              Armas, armaduras, escudos, poções, moedas e tesouros desta aventura. Use os itens no loot
+              dos baús e criaturas dos mapas e no inventário das fichas durante a sessão.
+            </p>
+            <div className="acoes-formulario">
+              <Link href={`/dnd/aventuras/${aventura.id}/catalogo`} className="botao-dnd">
+                Abrir catálogo de itens
+              </Link>
+            </div>
+          </section>
+
           <section className="painel-dnd" aria-labelledby="titulo-mapas-aventura">
             <h2 id="titulo-mapas-aventura">Mapas da aventura</h2>
             <p className="texto-dnd">

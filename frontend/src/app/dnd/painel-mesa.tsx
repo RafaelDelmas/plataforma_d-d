@@ -20,6 +20,26 @@ import {
 
 const estadoInicial: EstadoMesa = { situacao: 'inicial', mensagem: '' };
 
+const CONDICOES_RAPIDAS = [
+  'Caído',
+  'Agarrado',
+  'Envenenado',
+  'Amedrontado',
+  'Atordoado',
+  'Cego',
+  'Invisível',
+  'Enfeitiçado',
+  'Incapacitado',
+  'Sangrando',
+  'Concentrado',
+];
+
+function faixaVida(percentual: number) {
+  if (percentual <= 25) return 'critico';
+  if (percentual <= 50) return 'ferido';
+  return 'saudavel';
+}
+
 type Props = {
   sessaoId: string;
   usuarioId: string;
@@ -104,6 +124,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
         const semFolha = linha.maximum <= 0;
         const podeVida = isOwner || linha.userId === usuarioId;
         const podeCondicionar = isOwner || linha.userId === usuarioId;
+        const percentual = semFolha ? 0 : Math.min(100, Math.max(0, Math.round((linha.current / linha.maximum) * 100)));
 
         return (
           <div key={linha.userId} className="linha-mesa">
@@ -118,6 +139,9 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
               <form action={enviarVida} className="controle-vida">
                 <input type="hidden" name="usuarioId" value={linha.userId} />
                 <input type="hidden" name="sessaoId" value={sessaoId} />
+                <button type="submit" name="valor" value={Math.max(0, linha.current - 10)} disabled={vidaPendente}>
+                  −10
+                </button>
                 <button type="submit" name="valor" value={Math.max(0, linha.current - 5)} disabled={vidaPendente}>
                   −5
                 </button>
@@ -141,9 +165,27 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
                 >
                   +5
                 </button>
+                <button
+                  type="submit"
+                  name="valor"
+                  value={Math.min(linha.maximum, linha.current + 10)}
+                  disabled={vidaPendente}
+                >
+                  +10
+                </button>
               </form>
             ) : (
               <span className="valor-vida">{semFolha ? '—' : `${linha.current} / ${linha.maximum}`}</span>
+            )}
+
+            {!semFolha && (
+              <div
+                className={`barra-vida ${faixaVida(percentual)}`}
+                role="img"
+                aria-label={`Vida de ${linha.name}: ${percentual}%`}
+              >
+                <span style={{ width: `${percentual}%` }} />
+              </div>
             )}
 
             <div className="condicoes-linha">
@@ -187,6 +229,24 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
                   <button type="submit" className="botao-dnd" disabled={condicaoPendente}>
                     Aplicar
                   </button>
+                </form>
+              )}
+
+              {podeCondicionar && (
+                <form action={enviarCondicao} className="condicoes-rapidas">
+                  <input type="hidden" name="sessaoId" value={sessaoId} />
+                  <input type="hidden" name="usuarioId" value={linha.userId} />
+                  {CONDICOES_RAPIDAS.map((condicao) => (
+                    <button
+                      key={condicao}
+                      type="submit"
+                      name="text"
+                      value={condicao}
+                      disabled={condicaoPendente}
+                    >
+                      {condicao}
+                    </button>
+                  ))}
                 </form>
               )}
             </div>

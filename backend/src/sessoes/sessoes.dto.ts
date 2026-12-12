@@ -141,3 +141,11 @@ export class SalvarCombateDto {
   @Type(() => TokenCombateDto)
   tokens!: TokenCombateDto[];
 }
+
+export type AcaoCronometro = 'start' | 'pause' | 'resume' | 'stop' | 'reset';
+export const acoesCronometro: AcaoCronometro[] = ['start', 'pause', 'resume', 'stop', 'reset'];
+
+export class CronometroDto {
+  @IsIn(acoesCronometro)
+  action!: AcaoCronometro;
+}

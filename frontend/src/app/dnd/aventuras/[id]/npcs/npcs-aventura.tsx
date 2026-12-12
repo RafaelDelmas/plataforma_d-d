@@ -73,7 +73,7 @@ export function NpcsAventura({ aventuraId, vinculados, disponiveis }: Props) {
               <form action={vincularNpcAventura} className="formulario-simples">
                 <input type="hidden" name="aventuraId" value={aventuraId} />
                 <label className="campo">
-                  <span>NPC ou aliado</span>
+                  <span>NPC, aliado ou vilão</span>
                   <select name="npcId" defaultValue="" required>
                     <option value="" disabled>Escolha uma ficha</option>
                     {disponiveis.map((npc) => (

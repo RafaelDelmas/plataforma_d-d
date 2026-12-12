@@ -138,3 +138,23 @@ export async function iniciarSessao(formulario: FormData) {
 export async function encerrarSessao(formulario: FormData) {
   await transicionarSessao(formulario, 'finish');
 }
+
+export type EstadoExclusao = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
+
+export async function excluirSessao(_estado: EstadoExclusao, formulario: FormData): Promise<EstadoExclusao> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const sessaoId = typeof formulario.get('sessaoId') === 'string' ? String(formulario.get('sessaoId')) : '';
+  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
+
+  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}`, { method: 'DELETE' }, token)
+    .catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) return { situacao: 'erro', mensagem: 'Apenas o mestre da sessão pode excluí-la.' };
+  if (resposta?.status === 404) return { situacao: 'erro', mensagem: 'Sessão não encontrada.' };
+  if (!resposta?.ok) return { situacao: 'erro', mensagem: 'Não foi possível excluir a sessão.' };
+
+  revalidatePath('/dnd/sessoes');
+  redirect('/dnd/sessoes');
+}

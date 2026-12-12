@@ -50,6 +50,11 @@ export function PainelIniciativa({ sessaoId, isOwner, iniciativa }: Props) {
     setNome('');
   }
 
+  function rolarValor() {
+    const numero = Math.floor(Math.random() * 20) + 1;
+    setValor(String(numero));
+  }
+
   const avisos = [estadoSalvar, estadoAvancar, estadoLimpar].filter((estado) => estado.mensagem);
 
   return (
@@ -108,6 +113,15 @@ export function PainelIniciativa({ sessaoId, isOwner, iniciativa }: Props) {
               value={valor}
               onChange={(evento) => setValor(evento.target.value)}
             />
+            <button
+              type="button"
+              className="botao-dnd-secundario rolar-iniciativa"
+              onClick={rolarValor}
+              title="Rolar 1d20"
+              aria-label="Rolar 1d20 para a iniciativa"
+            >
+              🎲 d20
+            </button>
             <button type="button" className="botao-dnd" onClick={adicionar}>
               Adicionar
             </button>

@@ -10,6 +10,7 @@ Lista de funcionalidades simples que aproveitam o que já existe (fichas, aventu
 - **Retrato do personagem**: upload de imagem exibido na ficha e nos cartões da mesa (reusa o fluxo de sprites/imagens).
 - **Diário do personagem**: campo de texto por sessão, separado das anotações, para o jogador registrar o que aconteceu (só leitura para o mestre).
 - **Favoritar poderes**: marcar magias/habilidades usadas com frequência para aparecerem primeiro.
+- ✅ **Inventário do personagem** *(implementado)*: armas, armaduras, escudos, poções, moedas e itens quaisquer na ficha, com quantidade, dano, defesa, valor e equipado; durante a sessão o jogador e o mestre adicionam/removem itens direto na ficha, com atualização ao vivo.
 - ✅ **Exportar ficha em PDF/imprimir** *(implementado)*: botão **Imprimir / PDF** na ficha que abre a impressão com CSS limpo (sem navbar, atalhos ou formulários), pronto para salvar em PDF.
 - ✅ **Resumo compacto da ficha** *(implementado)*: cartão **Modo combate** com CA, PV, iniciativa, deslocamento, defesas e as seis perícias de maior valor.
 
@@ -39,9 +40,9 @@ Lista de funcionalidades simples que aproveitam o que já existe (fichas, aventu
 
 ### NPCs e aliados
 - **Importar criatura do bestiário como NPC**: gerar ficha básica a partir de uma criatura (nome, CA, PV, ataques preenchidos).
-- **Tipo “vilão”**: terceiro valor além de `npc`/`aliado`, com cor própria no cartão.
+- ✅ **Tipo “vilão”** *(implementado)*: terceiro valor além de `npc`/`aliado`, com selo vermelho próprio na biblioteca e no editor.
 - **Retrato do NPC**: imagem exibida na biblioteca e na aventura.
-- **Relações entre NPCs**: campo simples de “aliado de / inimigo de” apontando para outra ficha.
+- ✅ **Relações entre NPCs** *(implementado)*: no detalhe da ficha, adicione “aliado de” ou “inimigo de” outra ficha da biblioteca e remova a relação; ela aparece nas duas pontas.
 
 ### Mapas e combate
 - **Tokens rápidos no mapa de combate**: adicionar todos os NPCs de uma aventura de uma vez.
@@ -51,9 +52,10 @@ Lista de funcionalidades simples que aproveitam o que já existe (fichas, aventu
 
 ### Mesa
 - **Encontro salvo**: guardar uma formação de tokens (inimigos + posições) para reaproveitar em outro combate.
-- **Tabela de tesouro/loot rápida**: sortear itens por faixa de nível, como o gerador de encontros do bestiário.
+- ✅ **Catálogo de itens e loot** *(implementado)*: cada aventura nasce com itens padrão (armas, armaduras, escudos, poções, equipamento, tesouros e moedas) e o mestre cria/edita os próprios itens; no editor de mapas, cada baú/criatura recebe uma lista de loot ligada ao catálogo.
+- ✅ **Tabela de tesouro/loot rápida** *(implementado parcial)*: o loot dos mapas usa o catálogo da aventura, com quantidade por item e itens manuais; falta um sorteio automático por faixa de nível.
 - **XP em lote**: conceder o mesmo XP a todos os participantes de uma vez.
-- **Cronômetro de sessão**: contador visível com início/fim e duração no resumo final.
+- ✅ **Cronômetro de sessão** *(implementado)*: contador com início/fim, pausar, retomar, encerrar e zerar; encerrar a sessão para o cronômetro e a duração total aparece no resumo final (sem contar as pausas).
 - **Resumo pós-sessão**: tela com rolagens, XP concedido, condições e notas, pronta para copiar.
 - **Notas do mestre durante a sessão**: campo rápido e privado no detalhe da sessão.
 

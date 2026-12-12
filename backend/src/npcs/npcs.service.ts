@@ -1,13 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { aventuras, fichasNpc, npcsAventura, pericias } from '../banco/esquema.js';
+import { aventuras, fichasNpc, npcsAventura, pericias, relacoesNpc } from '../banco/esquema.js';
 import { conteudoPadrao, normalizarConteudo } from '../fichas/fichas.conteudo.js';
 import type {
   AtualizarMetadadosNpcDto,
   AtualizarNpcDto,
   CriarNpcDto,
+  CriarRelacaoNpcDto,
   DuplicarNpcDto,
 } from './npcs.dto.js';
 
@@ -55,11 +56,13 @@ export class ServicoNpcs {
   async obter(usuarioId: string, npcId: string) {
     const npc = await this.exigirNpc(usuarioId, npcId);
     const adventures = await this.aventurasDoNpc(npcId);
+    const relations = await this.relacoesDoNpc(npcId);
     return {
       ...npc,
       content: normalizarConteudo(npc.content, await this.chavesPericiasCustom()),
       adventures,
       adventureCount: adventures.length,
+      relations,
     };
   }
 
@@ -204,6 +207,98 @@ export class ServicoNpcs {
 
     if (removidos.length === 0) throw new NotFoundException('Vínculo não encontrado.');
     return { removed: true };
+  }
+
+  async adicionarRelacao(usuarioId: string, npcId: string, dados: CriarRelacaoNpcDto) {
+    await this.exigirNpc(usuarioId, npcId);
+    if (dados.relatedNpcId === npcId) {
+      throw new ConflictException('Uma ficha não pode se relacionar consigo mesma.');
+    }
+    const relacionado = await this.exigirNpc(usuarioId, dados.relatedNpcId);
+
+    // Um par de fichas tem no máximo uma relação, em qualquer direção.
+    const existentes = await this.servicoBanco.banco
+      .select({ id: relacoesNpc.id })
+      .from(relacoesNpc)
+      .where(or(
+        and(eq(relacoesNpc.npcId, npcId), eq(relacoesNpc.relacionadoId, dados.relatedNpcId)),
+        and(eq(relacoesNpc.npcId, dados.relatedNpcId), eq(relacoesNpc.relacionadoId, npcId)),
+      ))
+      .limit(1);
+    if (existentes.length > 0) {
+      throw new ConflictException('Já existe uma relação entre estas fichas.');
+    }
+
+    const [relacao] = await this.servicoBanco.banco
+      .insert(relacoesNpc)
+      .values({ npcId, relacionadoId: dados.relatedNpcId, tipo: dados.kind })
+      .returning({ id: relacoesNpc.id, kind: relacoesNpc.tipo });
+
+    return {
+      ...relacao,
+      direction: 'outgoing' as const,
+      npc: { id: relacionado.id, name: relacionado.name, kind: relacionado.kind },
+    };
+  }
+
+  async excluirRelacao(usuarioId: string, npcId: string, relacaoId: string) {
+    await this.exigirNpc(usuarioId, npcId);
+    if (!isUUID(relacaoId)) throw new NotFoundException('Relação não encontrada.');
+
+    const removidas = await this.servicoBanco.banco
+      .delete(relacoesNpc)
+      .where(and(
+        eq(relacoesNpc.id, relacaoId),
+        or(eq(relacoesNpc.npcId, npcId), eq(relacoesNpc.relacionadoId, npcId)),
+      ))
+      .returning({ id: relacoesNpc.id });
+
+    if (removidas.length === 0) throw new NotFoundException('Relação não encontrada.');
+    return { removed: true };
+  }
+
+  private async relacoesDoNpc(npcId: string) {
+    const { banco } = this.servicoBanco;
+    const saida = await banco
+      .select({
+        id: relacoesNpc.id,
+        kind: relacoesNpc.tipo,
+        npcId: fichasNpc.id,
+        name: fichasNpc.nome,
+        npcKind: fichasNpc.tipo,
+      })
+      .from(relacoesNpc)
+      .innerJoin(fichasNpc, eq(relacoesNpc.relacionadoId, fichasNpc.id))
+      .where(eq(relacoesNpc.npcId, npcId))
+      .orderBy(fichasNpc.nome);
+
+    const entrada = await banco
+      .select({
+        id: relacoesNpc.id,
+        kind: relacoesNpc.tipo,
+        npcId: fichasNpc.id,
+        name: fichasNpc.nome,
+        npcKind: fichasNpc.tipo,
+      })
+      .from(relacoesNpc)
+      .innerJoin(fichasNpc, eq(relacoesNpc.npcId, fichasNpc.id))
+      .where(eq(relacoesNpc.relacionadoId, npcId))
+      .orderBy(fichasNpc.nome);
+
+    return [
+      ...saida.map((relacao) => ({
+        id: relacao.id,
+        kind: relacao.kind,
+        direction: 'outgoing' as const,
+        npc: { id: relacao.npcId, name: relacao.name, kind: relacao.npcKind },
+      })),
+      ...entrada.map((relacao) => ({
+        id: relacao.id,
+        kind: relacao.kind,
+        direction: 'incoming' as const,
+        npc: { id: relacao.npcId, name: relacao.name, kind: relacao.npcKind },
+      })),
+    ];
   }
 
   private aventurasDoNpc(npcId: string) {

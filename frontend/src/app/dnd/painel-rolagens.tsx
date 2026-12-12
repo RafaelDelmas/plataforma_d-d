@@ -20,6 +20,12 @@ function rotuloModo(mode: ModoRolagem) {
   return '';
 }
 
+function classeResultado(rolagem: Rolagem) {
+  if (rolagem.result === rolagem.faces) return 'critico';
+  if (rolagem.result === 1) return 'fumble';
+  return 'normal';
+}
+
 type Props = {
   sessaoId: string;
   rolagens: Rolagem[];
@@ -57,6 +63,19 @@ export function PainelRolagens({ sessaoId, rolagens }: Props) {
       <p className="texto-dnd">
         O dado rola no servidor e o resultado chega a mesa inteira na hora.
       </p>
+
+      {lista[0] && (
+        <div className={`destaque-rolagem ${classeResultado(lista[0])}`} aria-live="polite">
+          <span className="destaque-rolagem-nome">{lista[0].name}</span>
+          <span className="destaque-rolagem-dado">
+            d{lista[0].faces}
+            {rotuloModificador(lista[0].modifier)}
+            {rotuloModo(lista[0].mode) && ` · ${rotuloModo(lista[0].mode)}`}
+          </span>
+          <strong className="destaque-rolagem-total">{lista[0].total}</strong>
+          <small>dado: {lista[0].result}</small>
+        </div>
+      )}
 
       <form action={enviar} className="formulario-rolagem">
         <input type="hidden" name="sessaoId" value={sessaoId} />

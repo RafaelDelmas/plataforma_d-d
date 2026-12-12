@@ -13,16 +13,19 @@ import {
   sessoesJogo,
   usuarios,
   type IniciativaMesa,
+  type CronometroSessao,
   type MapaCombate,
   type TokenCombate,
 } from '../banco/esquema.js';
 import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
 import type {
+  AcaoCronometro,
   AtualizarAventuraSessaoDto,
   CondicaoDto,
   ConcederXpDto,
   CriarSessaoDto,
   ConvidarDto,
+  CronometroDto,
   MensagemDto,
   NotasMesaDto,
   RolagemDto,
@@ -176,6 +179,7 @@ export class ServicoSessoes {
         notes: sessoesJogo.notasMesa,
         xp: sessoesJogo.xp,
         combatMap: sessoesJogo.combatMap,
+        timer: sessoesJogo.cronometro,
         createdAt: sessoesJogo.criadoEm,
       })
       .from(sessoesJogo)
@@ -310,14 +314,31 @@ export class ServicoSessoes {
     return sessao;
   }
 
+  /** Exclui a sessão e todo o conteúdo ligado a ela (convites, condições, rolagens, mensagens). */
+  async excluir(donoId: string, sessaoId: string) {
+    await this.exigirDono(donoId, sessaoId);
+    await this.servicoBanco.banco.delete(sessoesJogo).where(eq(sessoesJogo.id, sessaoId));
+    return { removed: true };
+  }
+
   async encerrar(donoId: string, sessaoId: string) {
     await this.exigirDono(donoId, sessaoId);
+    const [atual] = await this.servicoBanco.banco
+      .select({ timer: sessoesJogo.cronometro })
+      .from(sessoesJogo)
+      .where(eq(sessoesJogo.id, sessaoId))
+      .limit(1);
+    const timer = atual?.timer ? this.pausarCronometro(atual.timer, Date.now(), true) : null;
+
     const [sessao] = await this.servicoBanco.banco
       .update(sessoesJogo)
-      .set({ status: 'finished' })
+      .set({ status: 'finished', cronometro: timer })
       .where(and(eq(sessoesJogo.id, sessaoId), eq(sessoesJogo.status, 'active')))
       .returning({ id: sessoesJogo.id, status: sessoesJogo.status });
     if (!sessao) throw new ConflictException('Só é possível encerrar uma sessão em andamento.');
+    if (timer) {
+      await this.publicarParaSessao(sessaoId, 'mesa:cronometro', { sessaoId, timer });
+    }
     return sessao;
   }
 
@@ -564,6 +585,25 @@ export class ServicoSessoes {
     return { xp: null };
   }
 
+  async controlarCronometro(chamadorId: string, sessaoId: string, dados: CronometroDto) {
+    await this.exigirDono(chamadorId, sessaoId);
+    const [sessao] = await this.servicoBanco.banco
+      .select({ status: sessoesJogo.status, timer: sessoesJogo.cronometro })
+      .from(sessoesJogo)
+      .where(eq(sessoesJogo.id, sessaoId))
+      .limit(1);
+    if (!sessao) throw new NotFoundException('Sessão não encontrada.');
+    if (sessao.status === 'finished') throw new ConflictException('A sessão já foi encerrada.');
+
+    const timer = this.aplicarAcaoCronometro(sessao.timer ?? null, dados.action);
+    await this.servicoBanco.banco
+      .update(sessoesJogo)
+      .set({ cronometro: timer })
+      .where(eq(sessoesJogo.id, sessaoId));
+    await this.publicarParaSessao(sessaoId, 'mesa:cronometro', { sessaoId, timer });
+    return { timer };
+  }
+
   async enviarMensagem(chamadorId: string, sessaoId: string, dados: MensagemDto) {
     if (!isUUID(sessaoId)) throw new NotFoundException('Sessão não encontrada.');
     const participantes = await this.participantesIds(sessaoId);
@@ -685,6 +725,43 @@ export class ServicoSessoes {
     await Promise.all(
       destinos.map((usuarioId) => this.tempoReal!.publicarParaUsuario(usuarioId, evento, dados)),
     );
+  }
+
+  private aplicarAcaoCronometro(
+    atual: CronometroSessao | null,
+    acao: AcaoCronometro,
+  ): CronometroSessao | null {
+    if (acao === 'reset') return null;
+
+    const agoraMs = Date.now();
+    const agora = new Date(agoraMs).toISOString();
+    const base: CronometroSessao = atual ?? {
+      startedAt: null,
+      runningSince: null,
+      accumulatedMs: 0,
+      endedAt: null,
+    };
+
+    if (acao === 'pause') return this.pausarCronometro(base, agoraMs);
+    if (acao === 'stop') return this.pausarCronometro(base, agoraMs, true);
+
+    // start/resume: um cronômetro encerrado só recomeça do zero.
+    if (base.endedAt) {
+      return { startedAt: agora, runningSince: agora, accumulatedMs: 0, endedAt: null };
+    }
+    if (base.runningSince) return base;
+    return { ...base, startedAt: base.startedAt ?? agora, runningSince: agora };
+  }
+
+  private pausarCronometro(atual: CronometroSessao, agoraMs: number, encerrar = false): CronometroSessao {
+    const inicio = atual.runningSince ? new Date(atual.runningSince).getTime() : NaN;
+    const decorrido = Number.isFinite(inicio) ? Math.max(0, agoraMs - inicio) : 0;
+    return {
+      ...atual,
+      runningSince: null,
+      accumulatedMs: atual.accumulatedMs + decorrido,
+      endedAt: encerrar ? atual.endedAt ?? new Date(agoraMs).toISOString() : atual.endedAt,
+    };
   }
 
   private async exigirDono(donoId: string, sessaoId: string) {

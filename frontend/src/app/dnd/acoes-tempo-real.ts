@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../infraestrutura/sessao';
+import type { CronometroSessao } from './dados-ficha';
 
 export type EstadoMesa = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
 
@@ -397,4 +398,41 @@ export async function publicarCombate(sessaoId: string, tokens: unknown): Promis
 
   // Sem revalidar a página inteira: o Socket.IO entrega o estado a todos.
   return { situacao: 'sucesso', mensagem: '' };
+}
+
+export type AcaoCronometro = 'start' | 'pause' | 'resume' | 'stop' | 'reset';
+
+export type ResultadoCronometro = {
+  situacao: 'sucesso' | 'erro';
+  mensagem: string;
+  timer?: CronometroSessao | null;
+};
+
+/** Inicia, pausa, retoma, encerra ou zera o cronômetro da sessão (só o dono). */
+export async function controlarCronometro(
+  sessaoId: string,
+  action: AcaoCronometro,
+): Promise<ResultadoCronometro> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
+
+  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/timer`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  }, token).catch(() => null);
+  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível atualizar o cronômetro.' };
+
+  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para controlar o cronômetro.');
+  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
+  if (!resposta.ok) {
+    return {
+      situacao: 'erro',
+      mensagem: await mensagemDaResposta(resposta, 'Não foi possível atualizar o cronômetro.'),
+    };
+  }
+
+  const corpo = await resposta.json().catch(() => null) as { timer?: CronometroSessao | null } | null;
+  return { situacao: 'sucesso', mensagem: '', timer: corpo?.timer ?? null };
 }

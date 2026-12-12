@@ -81,3 +81,41 @@ export class EntidadeDto {
   @MaxLength(2000)
   note!: string;
 }
+
+export class ItemCatalogoDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  category!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  damage?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  defense?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  value?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12)
+  icon?: string;
+}

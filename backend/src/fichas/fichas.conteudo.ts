@@ -1,4 +1,5 @@
-import type { ChaveAtributo, ConteudoFicha } from '../banco/esquema.js';
+import { randomUUID } from 'node:crypto';
+import type { ChaveAtributo, ConteudoFicha, ItemInventario } from '../banco/esquema.js';
 
 export const chavesAtributos: ChaveAtributo[] = [
   'strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma',
@@ -60,6 +61,7 @@ export function conteudoPadrao(): ConteudoFicha {
     skills: chavesPericias.map((key) => ({ key, value: 0 })),
     powers: [],
     languages: [],
+    inventory: [],
     history: '',
     notes: '',
   };
@@ -72,6 +74,35 @@ function texto(valor: unknown, padrao: string, maximo: number) {
 function numero(valor: unknown, padrao: number, minimo: number, maximo: number) {
   const convertido = Number(valor);
   return Number.isFinite(convertido) ? Math.min(Math.max(convertido, minimo), maximo) : padrao;
+}
+
+/** Normaliza itens do inventário, garantindo ids únicos e limites de texto. */
+export function normalizarInventario(bruto: unknown): ItemInventario[] {
+  if (!Array.isArray(bruto)) return [];
+  const ids = new Set<string>();
+  return bruto
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, 200)
+    .map((item) => {
+      const parcial = item as Partial<ItemInventario>;
+      const nome = texto(parcial.name, '', 120).trim();
+      let id = typeof parcial.id === 'string' ? parcial.id.trim() : '';
+      if (!id || ids.has(id)) id = randomUUID();
+      ids.add(id);
+      return {
+        id,
+        name: nome,
+        category: texto(parcial.category, 'outro', 40).trim() || 'outro',
+        quantity: Math.min(9999, Math.max(0, Math.trunc(numero(parcial.quantity, 1, 0, 9999)))),
+        description: texto(parcial.description, '', 2000),
+        damage: texto(parcial.damage, '', 120),
+        defense: Math.trunc(numero(parcial.defense, 0, -99, 99)),
+        value: texto(parcial.value, '', 80),
+        equipped: parcial.equipped === true,
+        icon: texto(parcial.icon, '', 12),
+      };
+    })
+    .filter((item) => item.name.length > 0);
 }
 
 /** Fichas antigas guardavam o grau de proficiência (0/1/2); converte para o valor numérico da perícia. */
@@ -176,6 +207,7 @@ export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []):
             .filter((idioma) => idioma.length > 0),
         )].slice(0, 20)
       : [],
+    inventory: normalizarInventario(parcial.inventory),
     history: texto(parcial.history, '', 8000),
     notes: texto(parcial.notes, base.notes, 4000),
   };

@@ -28,7 +28,7 @@ export function BibliotecaNpcs({ npcs }: { npcs: Npc[] }) {
   return (
     <>
       <section className="painel-dnd" aria-labelledby="titulo-nova-ficha-npc">
-        <h2 id="titulo-nova-ficha-npc">Nova ficha de NPC ou aliado</h2>
+        <h2 id="titulo-nova-ficha-npc">Nova ficha de NPC, aliado ou vilão</h2>
         <p className="texto-dnd">
           A ficha é criada na sua biblioteca e abre direto no editor completo. Depois você pode vinculá-la
           a qualquer aventura.
@@ -60,7 +60,7 @@ export function BibliotecaNpcs({ npcs }: { npcs: Npc[] }) {
 
         <div className="linha-filtros">
           <label className="campo">
-            <span>Buscar NPC ou aliado</span>
+            <span>Buscar NPC, aliado ou vilão</span>
             <input
               type="search"
               value={busca}

@@ -14,11 +14,13 @@ import type {
   DestinoElemento,
   ElementoMapa,
   IconeMapa,
+  ItemLootMapa,
   ReferenciaElemento,
   SpritePersonalizado,
 } from '../../dados-ficha';
 import type { CriaturaBestiario } from '../../dados-bestiario';
-import { glifoDe, iconesMapa, rotuloDe } from '../../icones-mapa';
+import type { ItemCatalogoAventura } from '../../dados-itens';
+import { glifoDe, gruposIcones, iconesPorGrupo, rotuloDe, type GrupoIcone } from '../../icones-mapa';
 import { titulosMapa, tipoTituloPorChave } from '../../titulos-mapa';
 import { RosaVentos } from '../../rosa-ventos';
 import { GerenciadorSpritesMapa } from './gerenciador-sprites-mapa';
@@ -27,6 +29,20 @@ const estadoInicial: EstadoMapaPessoal = { situacao: 'inicial', mensagem: '' };
 const CELULA_BASE = 40;
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 6;
+const LIMITE_HISTORICO = 50;
+
+/** Cores prontas para montar salas e terrenos rapidamente. */
+const CORES_CHAO: { nome: string; cor: string }[] = [
+  { nome: 'Pedra', cor: '#6b7280' },
+  { nome: 'Madeira', cor: '#8b4513' },
+  { nome: 'Terra', cor: '#7c5a37' },
+  { nome: 'Grama', cor: '#3f7d3a' },
+  { nome: 'Água', cor: '#2f6f9f' },
+  { nome: 'Areia', cor: '#d6bd7d' },
+  { nome: 'Lava', cor: '#b83a2f' },
+  { nome: 'Gelo', cor: '#a8c7d8' },
+  { nome: 'Escuro', cor: '#2b2533' },
+];
 
 /** Dados mínimos que o editor precisa de um mapa (pessoal ou de aventura). */
 export type MapaEditavel = {
@@ -42,6 +58,7 @@ export type OpcoesMapaAventura = {
   entidades: { id: string; name: string }[];
   criaturas: CriaturaBestiario[];
   mapas: { id: string; name: string }[];
+  itens: ItemCatalogoAventura[];
 };
 
 function codigoReferencia(referencia: ReferenciaElemento | null | undefined) {
@@ -77,17 +94,25 @@ function codigoCriatura(criatura: CriaturaBestiario) {
 type Modo =
   | 'selecao'
   | 'pincel-chao'
+  | 'retangulo-chao'
   | 'borracha-chao'
+  | 'retangulo-borracha'
   | 'colocar-sprite'
   | 'colocar-titulo';
 
 const MODOS: { chave: Modo; rotulo: string; dica: string }[] = [
   { chave: 'selecao', rotulo: 'Selecionar / Mover', dica: 'Clique num elemento para selecionar; arraste para mover; Delete remove.' },
   { chave: 'pincel-chao', rotulo: 'Pincel de chão', dica: 'Escolha uma cor e arraste nos quadrados para pintar o chão.' },
+  { chave: 'retangulo-chao', rotulo: 'Retângulo de chão', dica: 'Arraste para preencher uma área inteira com a cor escolhida.' },
   { chave: 'borracha-chao', rotulo: 'Borrar chão', dica: 'Arraste para remover o chão pintado, sprites e títulos.' },
-  { chave: 'colocar-sprite', rotulo: 'Colocar sprite', dica: 'Clique numa célula para colocar monstro, aliado, baú, porta, armadilha ou marcador.' },
+  { chave: 'retangulo-borracha', rotulo: 'Retângulo de borracha', dica: 'Arraste para apagar o chão, sprites e títulos de uma área inteira.' },
+  { chave: 'colocar-sprite', rotulo: 'Colocar sprite', dica: 'Clique numa célula para colocar criaturas, objetos e cenário.' },
   { chave: 'colocar-titulo', rotulo: 'Colocar título', dica: 'Clique numa célula para colocar um título pré-pronto com cor.' },
 ];
+
+type Celula = { coluna: number; linha: number };
+type RetanguloChao = { inicio: Celula; fim: Celula };
+type InstantaneoMapa = { chao: Record<string, string>; elementos: ElementoMapa[] };
 
 function chaveCelula(coluna: number, linha: number) {
   return `${coluna}:${linha}`;
@@ -96,6 +121,158 @@ function chaveCelula(coluna: number, linha: number) {
 function lerChaveCelula(chave: string) {
   const [c, r] = chave.split(':').map(Number);
   return { coluna: c, linha: r };
+}
+
+/** Primeira célula livre em volta de uma posição (para duplicar elementos sem sobrepor). */
+function proximaCelulaLivre(elementos: ElementoMapa[], coluna: number, linha: number) {
+  const ocupadas = new Set(elementos.map((elemento) => chaveCelula(elemento.column, elemento.row)));
+  for (let raio = 1; raio < 60; raio += 1) {
+    for (let deslocamento = -raio; deslocamento <= raio; deslocamento += 1) {
+      const candidatos = [
+        { coluna: coluna + deslocamento, linha: linha - raio },
+        { coluna: coluna + deslocamento, linha: linha + raio },
+        { coluna: coluna - raio, linha: linha + deslocamento },
+        { coluna: coluna + raio, linha: linha + deslocamento },
+      ];
+      for (const candidato of candidatos) {
+        if (!ocupadas.has(chaveCelula(candidato.coluna, candidato.linha))) return candidato;
+      }
+    }
+  }
+  return { coluna: coluna + 1, linha };
+}
+
+/** Editor de loot de um elemento: catálogo da aventura + entradas manuais. */
+function EditorLoot({
+  lootItems,
+  itens,
+  aoMudar,
+}: {
+  lootItems: ItemLootMapa[];
+  itens: ItemCatalogoAventura[];
+  aoMudar: (itensLoot: ItemLootMapa[]) => void;
+}) {
+  const [escolhido, setEscolhido] = useState('');
+  const [manual, setManual] = useState('');
+  const [quantidade, setQuantidade] = useState(1);
+
+  const adicionar = (item: Omit<ItemLootMapa, 'quantidade'>, qtd: number) => {
+    if (!item.nome.trim()) return;
+    aoMudar([
+      ...lootItems,
+      { ...item, nome: item.nome.trim().slice(0, 120), quantidade: Math.min(999, Math.max(1, qtd)) },
+    ]);
+  };
+
+  const adicionarDoCatalogo = () => {
+    const catalogo = itens.find((item) => item.id === escolhido);
+    if (!catalogo) return;
+    adicionar(
+      {
+        itemId: catalogo.id,
+        nome: catalogo.name,
+        descricao: [catalogo.damage, catalogo.defense > 0 ? `+${catalogo.defense} CA` : '', catalogo.value]
+          .filter(Boolean)
+          .join(' · '),
+      },
+      quantidade,
+    );
+    setEscolhido('');
+    setQuantidade(1);
+  };
+
+  return (
+    <div className="editor-loot" style={{ marginTop: '0.5rem' }}>
+      <span className="editor-loot-titulo">Loot do elemento</span>
+      {lootItems.length === 0 ? (
+        <p className="editor-loot-vazio">Nenhum item definido. Adicione abaixo.</p>
+      ) : (
+        <ul className="editor-loot-lista">
+          {lootItems.map((item, indice) => (
+            <li key={`${item.itemId ?? 'manual'}-${indice}-${item.nome}`}>
+              <span className="editor-loot-nome">{item.itemId ? '🎁' : '✍️'} {item.nome}</span>
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={item.quantidade}
+                aria-label={`Quantidade de ${item.nome}`}
+                onChange={(evento) => {
+                  const valor = Math.min(999, Math.max(1, Number.parseInt(evento.target.value, 10) || 1));
+                  aoMudar(lootItems.map((outro, posicao) => (
+                    posicao === indice ? { ...outro, quantidade: valor } : outro
+                  )));
+                }}
+              />
+              <button
+                type="button"
+                aria-label={`Remover ${item.nome} do loot`}
+                onClick={() => aoMudar(lootItems.filter((_, posicao) => posicao !== indice))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {itens.length > 0 && (
+        <div className="editor-loot-adicionar">
+          <select value={escolhido} onChange={(evento) => setEscolhido(evento.target.value)} aria-label="Item do catálogo">
+            <option value="">Item do catálogo…</option>
+            {itens.map((item) => (
+              <option key={item.id} value={item.id}>{item.icon ? `${item.icon} ` : ''}{item.name}</option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min={1}
+            max={999}
+            value={quantidade}
+            aria-label="Quantidade do item do catálogo"
+            onChange={(evento) => setQuantidade(Math.min(999, Math.max(1, Number.parseInt(evento.target.value, 10) || 1)))}
+          />
+          <button type="button" disabled={!escolhido} onClick={adicionarDoCatalogo}>+</button>
+        </div>
+      )}
+
+      <div className="editor-loot-adicionar">
+        <input
+          value={manual}
+          maxLength={120}
+          placeholder="Item manual (ex.: chave enferrujada)"
+          aria-label="Item manual do loot"
+          onChange={(evento) => setManual(evento.target.value)}
+          onKeyDown={(evento) => {
+            if (evento.key !== 'Enter') return;
+            evento.preventDefault();
+            adicionar({ itemId: null, nome: manual, descricao: '' }, quantidade);
+            setManual('');
+            setQuantidade(1);
+          }}
+        />
+        <input
+          type="number"
+          min={1}
+          max={999}
+          value={quantidade}
+          aria-label="Quantidade do item manual"
+          onChange={(evento) => setQuantidade(Math.min(999, Math.max(1, Number.parseInt(evento.target.value, 10) || 1)))}
+        />
+        <button
+          type="button"
+          disabled={!manual.trim()}
+          onClick={() => {
+            adicionar({ itemId: null, nome: manual, descricao: '' }, quantidade);
+            setManual('');
+            setQuantidade(1);
+          }}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function EditorMapaPessoal({
@@ -111,6 +288,8 @@ export function EditorMapaPessoal({
   const [corChao, setCorChao] = useState('#8b4513');
   const [spriteIcon, setSpriteIcon] = useState<IconeMapa>('monstro');
   const [spriteCustom, setSpriteCustom] = useState<SpritePersonalizado | null>(null);
+  const [grupoIcone, setGrupoIcone] = useState<GrupoIcone>('Criaturas');
+  const [mostrarGrade, setMostrarGrade] = useState(true);
   const [tituloChave, setTituloChave] = useState(titulosMapa[0].chave);
   const [tituloCor, setTituloCor] = useState(titulosMapa[0].corPadrao);
   const [tituloTexto, setTituloTexto] = useState(titulosMapa[0].textoPadrao);
@@ -120,12 +299,90 @@ export function EditorMapaPessoal({
   const [panY, setPanY] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [mouseCelula, setMouseCelula] = useState<{ coluna: number; linha: number } | null>(null);
+  const [retangulo, setRetangulo] = useState<RetanguloChao | null>(null);
+  const [sujo, setSujo] = useState(false);
   const acaoSalvar: (estado: EstadoMapaPessoal, formulario: FormData) => Promise<EstadoMapaPessoal> =
     aventura ? salvarMapaAventura : salvarMapaPessoal;
   const [estado, enviar, pendente] = useActionState(acaoSalvar, estadoInicial);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const quadroRef = useRef<HTMLDivElement>(null);
+  const retanguloRef = useRef<RetanguloChao | null>(null);
+  const arrastoRegistradoRef = useRef(false);
+  const estadoRef = useRef<InstantaneoMapa>({ chao, elementos });
+  estadoRef.current = { chao, elementos };
+  const historicoRef = useRef<{ passado: InstantaneoMapa[]; futuro: InstantaneoMapa[] }>({
+    passado: [],
+    futuro: [],
+  });
+  const [, setVersoesHistorico] = useState(0);
+  const salvoRef = useRef(JSON.stringify({ chao: mapa.chao ?? {}, elements: mapa.elements }));
+
+  /** Guarda o estado atual antes de uma alteração para permitir desfazer/refazer. */
+  const registrarHistorico = useCallback(() => {
+    const atual = estadoRef.current;
+    const anterior = historicoRef.current;
+    historicoRef.current = {
+      passado: [...anterior.passado.slice(-(LIMITE_HISTORICO - 1)), {
+        chao: atual.chao,
+        elementos: atual.elementos,
+      }],
+      futuro: [],
+    };
+    setVersoesHistorico((versao) => versao + 1);
+  }, []);
+
+  const desfazer = useCallback(() => {
+    const historico = historicoRef.current;
+    const anterior = historico.passado[historico.passado.length - 1];
+    if (!anterior) return;
+    const atual = estadoRef.current;
+    setChao(anterior.chao);
+    setElementos(anterior.elementos);
+    setSelecionadoId(null);
+    historicoRef.current = {
+      passado: historico.passado.slice(0, -1),
+      futuro: [atual, ...historico.futuro].slice(0, LIMITE_HISTORICO),
+    };
+    setVersoesHistorico((versao) => versao + 1);
+  }, []);
+
+  const refazer = useCallback(() => {
+    const historico = historicoRef.current;
+    const proximo = historico.futuro[0];
+    if (!proximo) return;
+    const atual = estadoRef.current;
+    setChao(proximo.chao);
+    setElementos(proximo.elementos);
+    setSelecionadoId(null);
+    historicoRef.current = {
+      passado: [...historico.passado, atual].slice(-LIMITE_HISTORICO),
+      futuro: historico.futuro.slice(1),
+    };
+    setVersoesHistorico((versao) => versao + 1);
+  }, []);
+
+  // Marca alterações não salvas e avisa antes de fechar a aba.
+  useEffect(() => {
+    setSujo(JSON.stringify({ chao, elementos }) !== salvoRef.current);
+  }, [chao, elementos]);
+
+  useEffect(() => {
+    if (estado.situacao !== 'sucesso') return;
+    const atual = estadoRef.current;
+    salvoRef.current = JSON.stringify({ chao: atual.chao, elementos: atual.elementos });
+    setSujo(false);
+  }, [estado]);
+
+  useEffect(() => {
+    if (!sujo) return;
+    const aoSair = (evento: BeforeUnloadEvent) => {
+      evento.preventDefault();
+      evento.returnValue = '';
+    };
+    window.addEventListener('beforeunload', aoSair);
+    return () => window.removeEventListener('beforeunload', aoSair);
+  }, [sujo]);
 
   // Ctrl/Cmd + rodinha = zoom; rodinha pura = navega na vertical.
   // Listener nativo com passive: false porque o onWheel do React é passivo
@@ -146,28 +403,93 @@ export function EditorMapaPessoal({
     return () => area.removeEventListener('wheel', aoRolar);
   }, []);
 
-  // Delete/Backspace remove o elemento selecionado (ignorado dentro de campos de texto).
+  // Atalhos: Delete remove, setas movem, Ctrl+Z/Y desfazem/refazem, Ctrl+D duplica, Ctrl+S salva.
   useEffect(() => {
-    if (!selecionadoId) return;
     const aoTeclar = (evento: KeyboardEvent) => {
-      if (evento.key !== 'Delete' && evento.key !== 'Backspace') return;
       const alvo = evento.target as HTMLElement | null;
-      if (
+      const digitando = Boolean(
         alvo &&
-        (alvo.tagName === 'INPUT' ||
-          alvo.tagName === 'TEXTAREA' ||
-          alvo.tagName === 'SELECT' ||
-          alvo.isContentEditable)
-      ) {
+          (alvo.tagName === 'INPUT' ||
+            alvo.tagName === 'TEXTAREA' ||
+            alvo.tagName === 'SELECT' ||
+            alvo.isContentEditable),
+      );
+      const atalho = evento.ctrlKey || evento.metaKey;
+      const tecla = evento.key.toLowerCase();
+
+      if (atalho && tecla === 's') {
+        evento.preventDefault();
+        const formulario = document.getElementById('form-salvar-mapa') as HTMLFormElement | null;
+        formulario?.requestSubmit();
         return;
       }
+      if (atalho && !digitando && (tecla === 'z' || tecla === 'y')) {
+        evento.preventDefault();
+        if (tecla === 'y' || evento.shiftKey) refazer();
+        else desfazer();
+        return;
+      }
+      if (atalho && !digitando && tecla === 'd' && selecionadoId) {
+        evento.preventDefault();
+        const atual = estadoRef.current;
+        const original = atual.elementos.find((elemento) => elemento.id === selecionadoId);
+        if (!original) return;
+        registrarHistorico();
+        const destino = proximaCelulaLivre(atual.elementos, original.column, original.row);
+        const copia: ElementoMapa = {
+          ...original,
+          id: crypto.randomUUID(),
+          column: destino.coluna,
+          row: destino.linha,
+          name: `${original.name} (cópia)`.slice(0, 80),
+        };
+        setElementos([...atual.elementos, copia]);
+        setSelecionadoId(copia.id);
+        return;
+      }
+      if (digitando || !selecionadoId) return;
+
+      if (evento.key === 'Delete' || evento.key === 'Backspace') {
+        evento.preventDefault();
+        registrarHistorico();
+        setElementos((atual) => atual.filter((elemento) => elemento.id !== selecionadoId));
+        setSelecionadoId(null);
+        return;
+      }
+
+      const direcoes: Record<string, { coluna: number; linha: number }> = {
+        ArrowUp: { coluna: 0, linha: -1 },
+        ArrowDown: { coluna: 0, linha: 1 },
+        ArrowLeft: { coluna: -1, linha: 0 },
+        ArrowRight: { coluna: 1, linha: 0 },
+      };
+      const direcao = direcoes[evento.key];
+      if (!direcao) return;
+
       evento.preventDefault();
-      setElementos((atual) => atual.filter((e) => e.id !== selecionadoId));
-      setSelecionadoId(null);
+      const atual = estadoRef.current;
+      const elemento = atual.elementos.find((item) => item.id === selecionadoId);
+      if (!elemento) return;
+      const passo = evento.shiftKey ? 5 : 1;
+      const destino = {
+        coluna: elemento.column + direcao.coluna * passo,
+        linha: elemento.row + direcao.linha * passo,
+      };
+      const ocupada = atual.elementos.some(
+        (outro) =>
+          outro.id !== elemento.id &&
+          outro.column === destino.coluna &&
+          outro.row === destino.linha,
+      );
+      if (ocupada) return;
+      registrarHistorico();
+      setElementos(atual.elementos.map((item) =>
+        item.id === elemento.id ? { ...item, ...destino } : item,
+      ));
     };
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [selecionadoId]);
+  }, [selecionadoId, registrarHistorico, desfazer, refazer]);
   const arrastoRef = useRef<{ id: string; colunaInicial: number; linhaInicial: number } | null>(null);
   const ultimaPintadaRef = useRef<string | null>(null);
 
@@ -252,6 +574,118 @@ export function EditorMapaPessoal({
     arrastoRef.current = null;
     ultimaPintadaRef.current = null;
   };
+
+  const preencherRetangulo = useCallback(
+    (area: RetanguloChao) => {
+      const minCol = Math.min(area.inicio.coluna, area.fim.coluna);
+      const maxCol = Math.max(area.inicio.coluna, area.fim.coluna);
+      const minLinha = Math.min(area.inicio.linha, area.fim.linha);
+      const maxLinha = Math.max(area.inicio.linha, area.fim.linha);
+
+      if (modo === 'retangulo-borracha') {
+        // Retângulo de borracha: apaga o chão da área inteira e remove os
+        // sprites/títulos que estiverem dentro dela.
+        setChao((atual) => {
+          const copia = { ...atual };
+          for (let coluna = minCol; coluna <= maxCol; coluna += 1) {
+            for (let linha = minLinha; linha <= maxLinha; linha += 1) {
+              delete copia[chaveCelula(coluna, linha)];
+            }
+          }
+          return copia;
+        });
+        setElementos((atual) =>
+          atual.filter(
+            (el) =>
+              el.column < minCol ||
+              el.column > maxCol ||
+              el.row < minLinha ||
+              el.row > maxLinha,
+          ),
+        );
+        const selecionadoAtual = estadoRef.current.elementos.find((el) => el.id === selecionadoId);
+        if (
+          selecionadoAtual &&
+          selecionadoAtual.column >= minCol &&
+          selecionadoAtual.column <= maxCol &&
+          selecionadoAtual.row >= minLinha &&
+          selecionadoAtual.row <= maxLinha
+        ) {
+          setSelecionadoId(null);
+        }
+        return;
+      }
+
+      setChao((atual) => {
+        const novo = { ...atual };
+        for (let coluna = minCol; coluna <= maxCol; coluna += 1) {
+          for (let linha = minLinha; linha <= maxLinha; linha += 1) {
+            novo[chaveCelula(coluna, linha)] = corChao;
+          }
+        }
+        return novo;
+      });
+    },
+    [corChao, modo, selecionadoId],
+  );
+
+  // Se o botão for solto fora do quadro, conclui o retângulo mesmo assim.
+  useEffect(() => {
+    const finalizar = () => {
+      if (!retanguloRef.current) return;
+      preencherRetangulo(retanguloRef.current);
+      retanguloRef.current = null;
+      setRetangulo(null);
+    };
+    window.addEventListener('mouseup', finalizar);
+    return () => window.removeEventListener('mouseup', finalizar);
+  }, [preencherRetangulo]);
+
+  const ajustarVisao = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const larguraConteudo = Math.max(1, extensao.maxCol - extensao.minCol + 1) * CELULA_BASE;
+    const alturaConteudo = Math.max(1, extensao.maxRow - extensao.minRow + 1) * CELULA_BASE;
+    const zoomNovo = Math.min(
+      2,
+      Math.max(
+        ZOOM_MIN,
+        Math.min((rect.width - 48) / larguraConteudo, (rect.height - 48) / alturaConteudo),
+      ),
+    );
+    const centroColuna = ((extensao.minCol + extensao.maxCol + 1) / 2) * CELULA_BASE;
+    const centroLinha = ((extensao.minRow + extensao.maxRow + 1) / 2) * CELULA_BASE;
+    setZoom(zoomNovo);
+    setPanX(rect.width / 2 - centroColuna * zoomNovo);
+    setPanY(rect.height / 2 - centroLinha * zoomNovo);
+  }, [extensao]);
+
+  const centralizarEm = useCallback((coluna: number, linha: number) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setPanX(rect.width / 2 - (coluna + 0.5) * CELULA_BASE * zoom);
+    setPanY(rect.height / 2 - (linha + 0.5) * CELULA_BASE * zoom);
+  }, [zoom]);
+
+  const duplicarSelecionado = useCallback(() => {
+    if (!selecionadoId) return;
+    const atual = estadoRef.current;
+    const original = atual.elementos.find((elemento) => elemento.id === selecionadoId);
+    if (!original) return;
+    registrarHistorico();
+    const destino = proximaCelulaLivre(atual.elementos, original.column, original.row);
+    const copia: ElementoMapa = {
+      ...original,
+      id: crypto.randomUUID(),
+      column: destino.coluna,
+      row: destino.linha,
+      name: `${original.name} (cópia)`.slice(0, 80),
+    };
+    setElementos([...atual.elementos, copia]);
+    setSelecionadoId(copia.id);
+  }, [selecionadoId, registrarHistorico]);
 
   const colocarElemento = useCallback(
     (coluna: number, linha: number) => {
@@ -367,8 +801,16 @@ export function EditorMapaPessoal({
     if (!celula) return;
 
     if (modoEfetivo === 'pincel-chao' || modoEfetivo === 'borracha-chao') {
+      registrarHistorico();
       pintarCelula(celula.coluna, celula.linha);
+    } else if (modoEfetivo === 'retangulo-chao' || modoEfetivo === 'retangulo-borracha') {
+      registrarHistorico();
+      const area = { inicio: celula, fim: celula };
+      retanguloRef.current = area;
+      setRetangulo(area);
     } else if (modoEfetivo === 'colocar-sprite' || modoEfetivo === 'colocar-titulo') {
+      const ocupada = elementos.some((e) => e.column === celula.coluna && e.row === celula.linha);
+      if (!ocupada) registrarHistorico();
       colocarElemento(celula.coluna, celula.linha);
     } else {
       const clicado = elementos.find(
@@ -381,6 +823,7 @@ export function EditorMapaPessoal({
           colunaInicial: clicado.column,
           linhaInicial: clicado.row,
         };
+        arrastoRegistradoRef.current = false;
       } else {
         selecionar(null);
         // Arrastar o fundo do quadro também move a câmera.
@@ -392,9 +835,35 @@ export function EditorMapaPessoal({
   const onMouseMove = (evento: React.MouseEvent) => {
     setMouseCelula(celulaDoMouse(evento.clientX, evento.clientY));
 
+    if (retanguloRef.current && evento.buttons === 1) {
+      const celula = celulaDoMouse(evento.clientX, evento.clientY);
+      if (celula) {
+        const area = { inicio: retanguloRef.current.inicio, fim: celula };
+        retanguloRef.current = area;
+        setRetangulo(area);
+      }
+      return;
+    }
+
     if (arrastoRef.current && selecionadoId) {
       const celula = celulaDoMouse(evento.clientX, evento.clientY);
-      if (celula) moverSelecionado(celula.coluna, celula.linha);
+      if (celula) {
+        const ocupada = estadoRef.current.elementos.some(
+          (item) =>
+            item.id !== selecionadoId &&
+            item.column === celula.coluna &&
+            item.row === celula.linha,
+        );
+        if (ocupada) return;
+        const atual = estadoRef.current.elementos.find((item) => item.id === selecionadoId);
+        if (atual && (atual.column !== celula.coluna || atual.row !== celula.linha)) {
+          if (!arrastoRegistradoRef.current) {
+            registrarHistorico();
+            arrastoRegistradoRef.current = true;
+          }
+          moverSelecionado(celula.coluna, celula.linha);
+        }
+      }
       return;
     }
 
@@ -405,7 +874,13 @@ export function EditorMapaPessoal({
   };
 
   const onMouseUp = () => {
+    if (retanguloRef.current) {
+      preencherRetangulo(retanguloRef.current);
+      retanguloRef.current = null;
+      setRetangulo(null);
+    }
     arrastoRef.current = null;
+    arrastoRegistradoRef.current = false;
     ultimaPintadaRef.current = null;
   };
 
@@ -418,8 +893,34 @@ export function EditorMapaPessoal({
         <h2 id="titulo-editor-mapa-infinito" style={{ margin: 0, fontSize: '1.1rem' }}>
           Editor do mapa — quadro infinito
         </h2>
-        <span style={{ marginLeft: 'auto', fontSize: '0.85rem', color: 'var(--dnd-texto-suave)' }}>
-          Zoom {Math.round(zoom * 100)}% &middot; {elementos.length} elemento(s) &middot; {Object.keys(chao).length} célula(s) de chão
+        <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="editor-botao-icone"
+            onClick={desfazer}
+            disabled={historicoRef.current.passado.length === 0}
+            title="Desfazer (Ctrl+Z)"
+            aria-label="Desfazer"
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            className="editor-botao-icone"
+            onClick={refazer}
+            disabled={historicoRef.current.futuro.length === 0}
+            title="Refazer (Ctrl+Shift+Z)"
+            aria-label="Refazer"
+          >
+            ↷
+          </button>
+        </div>
+        <span className="editor-mapa-status">
+          {sujo && <span className="editor-status-sujo">● não salvo</span>}
+          <span>Zoom {Math.round(zoom * 100)}%</span>
+          <span>{elementos.length} elemento(s)</span>
+          <span>{Object.keys(chao).length} célula(s) de chão</span>
+          {mouseCelula && <span>Célula {mouseCelula.coluna},{mouseCelula.linha}</span>}
         </span>
       </div>
 
@@ -445,40 +946,63 @@ export function EditorMapaPessoal({
             </button>
           );
         })}
-        {modo === 'pincel-chao' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', border: '1px solid var(--dnd-borda)', padding: '0.1rem 0.3rem', background: 'var(--dnd-superficie)', borderRadius: '6px' }}>
+        {(modo === 'pincel-chao' || modo === 'retangulo-chao') && (
+          <div className="editor-cores-chao">
             <span style={{ fontSize: '0.75rem' }}>Cor do chão:</span>
+            {CORES_CHAO.map((cor) => (
+              <button
+                key={cor.cor}
+                type="button"
+                className={corChao === cor.cor ? 'ativo' : undefined}
+                style={{ background: cor.cor }}
+                title={cor.nome}
+                aria-label={`Cor ${cor.nome}`}
+                onClick={() => setCorChao(cor.cor)}
+              />
+            ))}
             <input
               type="color"
               value={corChao}
               onChange={(evento) => setCorChao(evento.target.value)}
-              style={{ width: 24, height: 24, border: 'none', cursor: 'pointer' }}
+              title="Escolher outra cor"
+              aria-label="Cor personalizada do chão"
             />
           </div>
         )}
         {modo === 'colocar-sprite' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', border: '1px solid var(--dnd-borda)', padding: '0.1rem 0.3rem', background: 'var(--dnd-superficie)', borderRadius: '6px' }}>
-            <span style={{ fontSize: '0.75rem' }}>Ícone:</span>
-            {iconesMapa.map((item) => {
-              const ativo = !spriteCustom && spriteIcon === item.chave;
-              return (
+          <div className="editor-paleta">
+            <div className="editor-paleta-grupos">
+              {gruposIcones.map((grupo) => (
                 <button
-                  key={item.chave}
+                  key={grupo}
                   type="button"
-                  onClick={() => { setSpriteIcon(item.chave as IconeMapa); setSpriteCustom(null); }}
-                  title={item.rotulo}
-                  style={{
-                    padding: '0.15rem',
-                    border: ativo ? '2px solid var(--dnd-ouro)' : 'none',
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    lineHeight: 1,
-                  }}
+                  className={grupoIcone === grupo ? 'ativo' : undefined}
+                  onClick={() => setGrupoIcone(grupo)}
                 >
-                  {item.glifo}
+                  {grupo}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            <div className="editor-paleta-icones">
+              {iconesPorGrupo(grupoIcone).map((item) => {
+                const ativo = !spriteCustom && spriteIcon === item.chave;
+                return (
+                  <button
+                    key={item.chave}
+                    type="button"
+                    className={ativo ? 'ativo' : undefined}
+                    onClick={() => { setSpriteIcon(item.chave); setSpriteCustom(null); }}
+                    title={item.rotulo}
+                    aria-label={item.rotulo}
+                  >
+                    {item.glifo}
+                  </button>
+                );
+              })}
+              {spriteCustom && (
+                <span className="editor-paleta-custom">Sprite próprio: {spriteCustom.name}</span>
+              )}
+            </div>
           </div>
         )}
         {modo === 'colocar-sprite' && (
@@ -558,6 +1082,36 @@ export function EditorMapaPessoal({
           >
             ⛶
           </button>
+          <button
+            type="button"
+            onClick={ajustarVisao}
+            title="Ajustar o mapa à tela"
+            aria-label="Ajustar o mapa à tela"
+            style={{ padding: '0.1rem 0.45rem', fontSize: '0.75rem', cursor: 'pointer' }}
+          >
+            ⤢
+          </button>
+          <button
+            type="button"
+            onClick={() => selecionado && centralizarEm(selecionado.column, selecionado.row)}
+            disabled={!selecionado}
+            title="Centralizar o elemento selecionado"
+            aria-label="Centralizar elemento selecionado"
+            style={{ padding: '0.1rem 0.45rem', fontSize: '0.75rem', cursor: selecionado ? 'pointer' : 'not-allowed', opacity: selecionado ? 1 : 0.45 }}
+          >
+            ◎
+          </button>
+          <button
+            type="button"
+            onClick={() => setMostrarGrade((valor) => !valor)}
+            className={mostrarGrade ? 'ativo' : undefined}
+            title={mostrarGrade ? 'Ocultar grade' : 'Mostrar grade'}
+            aria-pressed={mostrarGrade}
+            aria-label="Alternar grade do mapa"
+            style={{ padding: '0.1rem 0.45rem', fontSize: '0.75rem', cursor: 'pointer', borderColor: mostrarGrade ? 'var(--dnd-ouro)' : 'var(--dnd-borda)' }}
+          >
+            ▦
+          </button>
         </div>
         <button
           type="submit"
@@ -578,10 +1132,12 @@ export function EditorMapaPessoal({
           {pendente ? 'Salvando…' : 'Salvar mapa'}
         </button>
         <p style={{ fontSize: '0.75rem', color: 'var(--dnd-texto-suave)', margin: 0 }}>
-          Botão direito/meio ou arrastar o fundo = navegar (pan) &middot; Roda com Ctrl = zoom &middot; Delete = remover seleção &middot;
+          Botão direito/meio ou arrastar o fundo = navegar (pan) &middot; Roda com Ctrl = zoom &middot; Delete = remover seleção &middot; Ctrl+Z/Y = desfazer/refazer &middot; Ctrl+S = salvar &middot;
           {modo === 'pincel-chao' ? 'Arraste para pintar chão' : ''}
+          {modo === 'retangulo-chao' ? 'Arraste para preencher uma área de chão' : ''}
           {modo === 'borracha-chao' ? 'Arraste para apagar chão, sprites e títulos' : ''}
-          {modo === 'selecao' ? 'Arraste um elemento para mover' : ''}
+          {modo === 'retangulo-borracha' ? 'Arraste para apagar uma área de chão, sprites e títulos' : ''}
+          {modo === 'selecao' ? 'Arraste um elemento para mover; setas também movem' : ''}
           {modo === 'colocar-sprite' ? 'Clique para colocar sprite' : ''}
           {modo === 'colocar-titulo' ? 'Clique para colocar título' : ''}
         </p>
@@ -614,10 +1170,12 @@ export function EditorMapaPessoal({
             height: alturaMundo,
             transform: `translate(${panX}px, ${panY}px) scale(${zoom})`,
             transformOrigin: '0 0',
-            backgroundImage: `
+            backgroundImage: mostrarGrade
+              ? `
               repeating-linear-gradient(to right, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${CELULA_BASE}px),
               repeating-linear-gradient(to bottom, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${CELULA_BASE}px)
-            `,
+            `
+              : 'none',
             backgroundSize: `${CELULA_BASE}px ${CELULA_BASE}px`,
           }}
         >
@@ -734,7 +1292,7 @@ export function EditorMapaPessoal({
                     {ehTitulo ? (el.titulo || el.name) : glifoDe(el.icon as IconeMapa | null)}
                   </span>
                 )}
-                {(el.referencia || el.destino) && (
+                {(el.referencia || el.destino || (el.lootItems?.length ?? 0) > 0) && (
                   <span
                     aria-hidden="true"
                     style={{
@@ -747,12 +1305,30 @@ export function EditorMapaPessoal({
                       pointerEvents: 'none',
                     }}
                   >
-                    {el.referencia ? '🔗' : ''}{el.destino ? '↗' : ''}
+                    {el.referencia ? '🔗' : ''}{el.destino ? '↗' : ''}{(el.lootItems?.length ?? 0) > 0 ? '🎁' : ''}
                   </span>
                 )}
               </div>
             );
           })}
+
+          {retangulo && (
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: Math.min(retangulo.inicio.coluna, retangulo.fim.coluna) * CELULA_BASE,
+                top: Math.min(retangulo.inicio.linha, retangulo.fim.linha) * CELULA_BASE,
+                width: (Math.abs(retangulo.fim.coluna - retangulo.inicio.coluna) + 1) * CELULA_BASE,
+                height: (Math.abs(retangulo.fim.linha - retangulo.inicio.linha) + 1) * CELULA_BASE,
+                backgroundColor: modo === 'retangulo-borracha' ? 'rgba(255,0,0,0.15)' : `${corChao}44`,
+                border: `2px dashed ${modo === 'retangulo-borracha' ? 'red' : corChao}`,
+                boxSizing: 'border-box',
+                pointerEvents: 'none',
+                zIndex: 3,
+              }}
+            />
+          )}
 
           {(modo === 'pincel-chao' || modo === 'borracha-chao') && mouseCelula && (
             <div
@@ -908,13 +1484,21 @@ export function EditorMapaPessoal({
                   </button>
                 </div>
               )}
-              <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>Loot</label>
+              <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>Loot do catálogo</label>
+              <EditorLoot
+                key={selecionado.id}
+                lootItems={selecionado.lootItems ?? []}
+                itens={aventura?.itens ?? []}
+                aoMudar={(lootItems) => atualizarSelecionado({ lootItems })}
+              />
+              <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>Observação de loot</label>
               <textarea
                 rows={1}
                 value={selecionado.loot ?? ''}
                 onChange={(evento) =>
                   atualizarSelecionado({ loot: evento.target.value || null })
                 }
+                placeholder="Texto livre, ex.: 2d6 po escondidos sob a palha"
                 style={{ width: '100%', fontSize: '0.9rem', padding: '0.2rem', marginTop: '0.1rem' }}
               />
               <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>Ataques</label>
@@ -1034,10 +1618,27 @@ export function EditorMapaPessoal({
               )}
             </>
           )}
-          <div style={{ marginTop: '0.7rem', display: 'flex', gap: '0.4rem' }}>
+          <div style={{ marginTop: '0.7rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={duplicarSelecionado}
+              style={{
+                flex: 1,
+                padding: '0.25rem 0.5rem',
+                fontSize: '0.8rem',
+                border: '1px solid var(--dnd-ouro)',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                background: 'transparent',
+                color: 'var(--dnd-ouro)',
+              }}
+            >
+              Duplicar
+            </button>
             <button
               type="button"
               onClick={() => {
+                registrarHistorico();
                 setElementos((atual) =>
                   atual.filter((e) => e.id !== selecionadoId),
                 );
@@ -1083,12 +1684,42 @@ export function EditorMapaPessoal({
           </p>
           <ul className="editor-mapa-dicas">
             <li><strong>Selecionar:</strong> clique num elemento para abrir os detalhes aqui.</li>
-            <li><strong>Chão:</strong> arraste para pintar; a borracha apaga chão, sprites e títulos.</li>
+            <li><strong>Chão:</strong> pinte com o pincel ou arraste um retângulo para preencher a sala; a borracha apaga célula a célula e o retângulo de borracha apaga áreas inteiras.</li>
             <li><strong>Título:</strong> escreva o nome, escolha o tamanho e clique no mapa.</li>
             <li><strong>Sprites próprios:</strong> envie uma imagem e use como elemento.</li>
             <li><strong>Ctrl+clique:</strong> força selecionar/mover com qualquer ferramenta.</li>
+            <li><strong>Setas:</strong> movem o selecionado; Shift+seta anda 5 células.</li>
           </ul>
-          <p className="editor-mapa-dica-atalho">Atalhos: Delete remove · Ctrl+roda dá zoom · ⛶ tela cheia</p>
+          <p className="editor-mapa-dica-atalho">
+            Delete remove · Ctrl+D duplica · Ctrl+Z/Y desfaz/refaz · Ctrl+S salva · Ctrl+roda dá zoom · ⛶ tela cheia · ⤢ ajusta à tela
+          </p>
+          {elementos.length > 0 && (
+            <div className="editor-mapa-lista">
+              <h3>Elementos ({elementos.length})</h3>
+              <ul>
+                {elementos.map((elemento) => (
+                  <li key={elemento.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selecionar(elemento.id);
+                        centralizarEm(elemento.column, elemento.row);
+                      }}
+                    >
+                      <span aria-hidden="true">
+                        {elemento.tipo === 'titulo'
+                          ? '🏷️'
+                          : elemento.spriteId
+                            ? '🖼️'
+                            : glifoDe(elemento.icon as IconeMapa | null)}
+                      </span>
+                      <span>{elemento.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </aside>
       )}
 

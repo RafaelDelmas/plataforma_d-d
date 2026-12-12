@@ -7,9 +7,15 @@ import { salvarNpc } from '../acoes-npcs';
 import { BotaoConfirmar } from '../../aventuras/[id]/botao-confirmar';
 import { carregarPericiasCustom } from '../../carregar-pericias';
 import { normalizarConteudo } from '../../dados-ficha';
-import { resumoNpc, rotuloTipoNpc, tiposNpc, type Npc } from '../../dados-npcs';
+import { resumoNpc, rotuloRelacaoNpc, rotuloTipoNpc, tiposNpc, tiposRelacaoNpc, type Npc } from '../../dados-npcs';
 import { FormularioFicha } from '../../formulario-ficha';
-import { atualizarMetadadosNpc, duplicarNpc, excluirNpc } from '../acoes-npcs';
+import {
+  adicionarRelacaoNpc,
+  atualizarMetadadosNpc,
+  duplicarNpc,
+  excluirNpc,
+  removerRelacaoNpc,
+} from '../acoes-npcs';
 
 export const metadata: Metadata = { title: 'Ficha de NPC | D&D' };
 
@@ -49,6 +55,11 @@ export default async function PaginaNpc({
   const conteudo = normalizarConteudo(npc.content, periciasCustom);
   const resumo = resumoNpc(npc);
   const aventuras = npc.adventures ?? [];
+  const relacoes = npc.relations ?? [];
+
+  const respostaBiblioteca = await requisitarApi('/npcs', undefined, token).catch(() => null);
+  const biblioteca: Npc[] = respostaBiblioteca?.ok ? await respostaBiblioteca.json() : [];
+  const candidatos = biblioteca.filter((item) => item.id !== npc.id);
 
   return (
     <main className="pagina-dnd">
@@ -93,7 +104,7 @@ export default async function PaginaNpc({
         <section className="painel-dnd" aria-labelledby="titulo-metadados-npc">
           <h2 id="titulo-metadados-npc">Identificação</h2>
           <p className="texto-dnd">
-            O nome também é o nome do personagem exibido na ficha. O tipo ajuda a separar NPCs de aliados
+            O nome também é o nome do personagem exibido na ficha. O tipo separa NPCs, aliados e vilões
             na biblioteca e nas aventuras.
           </p>
           <form action={atualizarMetadadosNpc} className="formulario-simples formulario-inline">
@@ -136,6 +147,69 @@ export default async function PaginaNpc({
               <p className="texto-dnd">
                 Esta ficha ainda não está em nenhuma aventura. Abra uma aventura e use a seção
                 <strong> NPCs e aliados</strong> para vinculá-la.
+              </p>
+            )}
+          </section>
+          <section className="painel-dnd" aria-labelledby="titulo-relacoes-npc">
+            <h2 id="titulo-relacoes-npc">
+              Relações
+              <span className="contador-dnd">{relacoes.length}</span>
+            </h2>
+            <p className="texto-dnd">
+              Aliados e inimigos desta ficha. A relação aparece na ficha das duas pontas.
+            </p>
+
+            {relacoes.length > 0 ? (
+              <ul className="lista-relacoes-npc">
+                {relacoes.map((relacao) => (
+                  <li key={relacao.id}>
+                    <span className={`selo-relacao-npc ${relacao.kind}`}>
+                      {rotuloRelacaoNpc(relacao.kind)}
+                    </span>
+                    <Link href={`/dnd/npcs/${relacao.npc.id}`} className="nome-relacao">
+                      {relacao.npc.name}
+                    </Link>
+                    <form action={removerRelacaoNpc}>
+                      <input type="hidden" name="npcId" value={npc.id} />
+                      <input type="hidden" name="relacaoId" value={relacao.id} />
+                      <button type="submit" className="botao-dnd-secundario pequeno">Remover</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="texto-dnd">Nenhuma relação registrada ainda.</p>
+            )}
+
+            {candidatos.length > 0 ? (
+              <form action={adicionarRelacaoNpc} className="formulario-simples formulario-relacao">
+                <input type="hidden" name="npcId" value={npc.id} />
+                <label className="campo">
+                  <span>Outra ficha</span>
+                  <select name="relatedNpcId" defaultValue="" required>
+                    <option value="" disabled>Escolha uma ficha</option>
+                    {candidatos.map((candidato) => (
+                      <option key={candidato.id} value={candidato.id}>
+                        {candidato.name} · {rotuloTipoNpc(candidato.kind)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="campo campo-estreito">
+                  <span>Relação</span>
+                  <select name="kind" defaultValue="aliado">
+                    {tiposRelacaoNpc.map((item) => (
+                      <option key={item.chave} value={item.chave}>{item.rotulo}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="acoes-formulario">
+                  <button type="submit" className="botao-dnd-secundario">Adicionar relação</button>
+                </div>
+              </form>
+            ) : (
+              <p className="texto-dnd">
+                Crie outra ficha na biblioteca para montar relações.
               </p>
             )}
           </section>

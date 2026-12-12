@@ -6,6 +6,7 @@ import {
   ConcederXpDto,
   ConvidarDto,
   CriarSessaoDto,
+  CronometroDto,
   MensagemDto,
   NotasMesaDto,
   RolagemDto,
@@ -53,6 +54,12 @@ export class ControladorSessoes {
   @Header('Cache-Control', 'no-store')
   encerrar(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
     return this.sessoes.encerrar(sessao.usuario.id, id);
+  }
+
+  @Delete(':id')
+  @Header('Cache-Control', 'no-store')
+  excluir(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.sessoes.excluir(sessao.usuario.id, id);
   }
 
   @Post(':id/conditions')
@@ -123,6 +130,12 @@ export class ControladorSessoes {
   @Header('Cache-Control', 'no-store')
   salvarCombate(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: SalvarCombateDto) {
     return this.sessoes.salvarCombate(sessao.usuario.id, id, dados);
+  }
+
+  @Put(':id/timer')
+  @Header('Cache-Control', 'no-store')
+  controlarCronometro(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: CronometroDto) {
+    return this.sessoes.controlarCronometro(sessao.usuario.id, id, dados);
   }
 
   @Put(':id/adventure')

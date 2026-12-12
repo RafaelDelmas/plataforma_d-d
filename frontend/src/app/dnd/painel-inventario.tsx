@@ -1,0 +1,328 @@
+'use client';
+
+import { useEffect, useMemo, useState, useActionState } from 'react';
+import { salvarInventario, type EstadoFicha } from './acoes-ficha';
+import {
+  categoriasItem,
+  iconeCategoriaItem,
+  itensPorCategoria,
+  normalizarInventario,
+  nomeCategoriaItem,
+  totalMoedas,
+  type ItemCatalogoAventura,
+  type ItemInventario,
+} from './dados-itens';
+import { useSocketMesa, type EventoInventario } from './tempo-real/conexao';
+
+const estadoInicial: EstadoFicha = { situacao: 'inicial', mensagem: '' };
+
+type Props = {
+  itens: ItemInventario[];
+  podeEditar: boolean;
+  /** Dono do inventário para gravar pelo endpoint de administrador. Vazio = ficha do próprio jogador. */
+  usuarioId?: string;
+  /** Dono usado para filtrar o evento ao vivo (sempre o id do jogador). */
+  donoId?: string;
+  /** Sessão ativa, usada para sincronizar as mudanças ao vivo. */
+  sessaoId?: string | null;
+  /** Catálogo da aventura da sessão, para adicionar itens prontos. */
+  catalogo?: ItemCatalogoAventura[];
+  titulo?: string;
+  descricao?: string;
+};
+
+function novoItem(categoria: string): ItemInventario {
+  return {
+    id: crypto.randomUUID(),
+    name: '',
+    category: categoria,
+    quantity: 1,
+    description: '',
+    damage: '',
+    defense: 0,
+    value: '',
+    equipped: false,
+    icon: iconeCategoriaItem(categoria),
+  };
+}
+
+export function PainelInventario({
+  itens,
+  podeEditar,
+  usuarioId = '',
+  donoId,
+  sessaoId = null,
+  catalogo = [],
+  titulo = 'Itens e equipamento',
+  descricao,
+}: Props) {
+  const socket = useSocketMesa();
+  const [lista, setLista] = useState<ItemInventario[]>(normalizarInventario(itens));
+  const [categoriaNova, setCategoriaNova] = useState('arma');
+  const [itemCatalogo, setItemCatalogo] = useState('');
+  const [estado, enviar, pendente] = useActionState(salvarInventario, estadoInicial);
+
+  useEffect(() => setLista(normalizarInventario(itens)), [itens]);
+
+  useEffect(() => {
+    if (!socket || !sessaoId) return;
+    const aoAtualizar = (evento: EventoInventario) => {
+      if (evento.sessaoId !== sessaoId) return;
+      if (donoId && evento.usuarioId !== donoId) return;
+      setLista(normalizarInventario(evento.inventory));
+    };
+    socket.on('mesa:inventario', aoAtualizar);
+    return () => {
+      socket.off('mesa:inventario', aoAtualizar);
+    };
+  }, [socket, sessaoId, donoId]);
+
+  const grupos = useMemo(() => itensPorCategoria(lista), [lista]);
+  const moedas = totalMoedas(lista);
+  const equipados = lista.filter((item) => item.equipped).length;
+
+  function atualizar(indice: number, parcial: Partial<ItemInventario>) {
+    setLista((atual) => atual.map((item, posicao) => (
+      posicao === indice ? { ...item, ...parcial } : item
+    )));
+  }
+
+  function adicionar() {
+    setLista((atual) => [...atual, novoItem(categoriaNova)]);
+  }
+
+  function adicionarDoCatalogo() {
+    const escolhido = catalogo.find((item) => item.id === itemCatalogo);
+    if (!escolhido) return;
+    setLista((atual) => [
+      ...atual,
+      {
+        id: crypto.randomUUID(),
+        name: escolhido.name,
+        category: escolhido.category,
+        quantity: 1,
+        description: escolhido.description,
+        damage: escolhido.damage,
+        defense: escolhido.defense,
+        value: escolhido.value,
+        equipped: false,
+        icon: escolhido.icon || iconeCategoriaItem(escolhido.category),
+      },
+    ]);
+    setItemCatalogo('');
+  }
+
+  return (
+    <section className="painel-dnd inventario-ficha" aria-labelledby="titulo-inventario-ficha">
+      <div className="cabecalho-secao-dnd">
+        <h2 id="titulo-inventario-ficha">
+          {titulo}
+          {sessaoId && <span className="chip-status active">ao vivo</span>}
+        </h2>
+        <ul className="chips-ficha inventario-resumo">
+          <li className="chip-ficha">{lista.length} linha(s)</li>
+          <li className="chip-ficha">{lista.reduce((total, item) => total + item.quantity, 0)} unidade(s)</li>
+          {equipados > 0 && <li className="chip-ficha">{equipados} equipado(s)</li>}
+          {moedas > 0 && <li className="chip-ficha">🪙 {moedas} moeda(s)</li>}
+        </ul>
+      </div>
+      <p className="texto-dnd">
+        {descricao ?? 'Armas, armaduras, escudos, poções, moedas e itens quaisquer. Durante a sessão, você e o mestre podem adicionar ou remover itens sem passar pela aprovação da ficha.'}
+      </p>
+
+      {lista.length === 0 ? (
+        <div className="estado-vazio">
+          <strong>Inventário vazio.</strong>
+          <span>{podeEditar ? 'Adicione o primeiro item abaixo.' : 'Nenhum item registrado nesta ficha.'}</span>
+        </div>
+      ) : podeEditar ? (
+        <div className="inventario-edicao">
+          {lista.map((item, indice) => (
+            <div className="item-inventario-edicao" key={item.id}>
+              <div className="item-inventario-topo">
+                <input
+                  className="item-icone"
+                  value={item.icon}
+                  maxLength={12}
+                  aria-label={`Ícone de ${item.name || 'item'}`}
+                  onChange={(evento) => atualizar(indice, { icon: evento.target.value })}
+                />
+                <input
+                  className="item-nome"
+                  value={item.name}
+                  maxLength={120}
+                  placeholder="Nome do item"
+                  aria-label="Nome do item"
+                  onChange={(evento) => atualizar(indice, { name: evento.target.value })}
+                />
+                <label className="item-equipado" title="Item equipado">
+                  <input
+                    type="checkbox"
+                    checked={item.equipped}
+                    onChange={(evento) => atualizar(indice, { equipped: evento.target.checked })}
+                  />
+                  Equipado
+                </label>
+                <button
+                  type="button"
+                  className="botao-dnd-secundario perigo item-remover"
+                  aria-label={`Remover ${item.name || 'item'}`}
+                  onClick={() => setLista((atual) => atual.filter((_, posicao) => posicao !== indice))}
+                >
+                  Remover
+                </button>
+              </div>
+              <div className="item-inventario-campos">
+                <label className="campo campo-estreito">
+                  <span>Categoria</span>
+                  <select
+                    value={item.category}
+                    onChange={(evento) => atualizar(indice, {
+                      category: evento.target.value,
+                      icon: item.icon || iconeCategoriaItem(evento.target.value),
+                    })}
+                  >
+                    {categoriasItem.map((opcao) => (
+                      <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="campo campo-mini">
+                  <span>Qtd.</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={9999}
+                    value={item.quantity}
+                    onChange={(evento) => atualizar(indice, {
+                      quantity: Math.min(9999, Math.max(0, Number.parseInt(evento.target.value, 10) || 0)),
+                    })}
+                  />
+                </label>
+                <label className="campo campo-mini">
+                  <span>Defesa</span>
+                  <input
+                    type="number"
+                    min={-99}
+                    max={99}
+                    value={item.defense}
+                    onChange={(evento) => atualizar(indice, {
+                      defense: Math.min(99, Math.max(-99, Number.parseInt(evento.target.value, 10) || 0)),
+                    })}
+                  />
+                </label>
+                <label className="campo campo-mini">
+                  <span>Dano</span>
+                  <input
+                    value={item.damage}
+                    maxLength={120}
+                    placeholder="1d8"
+                    onChange={(evento) => atualizar(indice, { damage: evento.target.value })}
+                  />
+                </label>
+                <label className="campo campo-mini">
+                  <span>Valor</span>
+                  <input
+                    value={item.value}
+                    maxLength={80}
+                    placeholder="15 po"
+                    onChange={(evento) => atualizar(indice, { value: evento.target.value })}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={1}
+                maxLength={2000}
+                value={item.description}
+                placeholder="Descrição, propriedades, observações…"
+                aria-label={`Descrição de ${item.name || 'item'}`}
+                onChange={(evento) => atualizar(indice, { description: evento.target.value })}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="inventario-grupos">
+          {grupos.map((grupo) => (
+            <div key={grupo.categoria} className="inventario-grupo">
+              <h3>{iconeCategoriaItem(grupo.categoria)} {grupo.nome}</h3>
+              <ul>
+                {grupo.itens.map((item) => (
+                  <li key={item.id}>
+                    <span className="inventario-icone" aria-hidden="true">{item.icon || iconeCategoriaItem(item.category)}</span>
+                    <div>
+                      <strong>
+                        {item.name}
+                        {item.quantity > 1 && <span className="inventario-qtd"> ×{item.quantity}</span>}
+                        {item.equipped && <span className="selo-equipado">equipado</span>}
+                      </strong>
+                      {(item.damage || item.defense > 0 || item.value) && (
+                        <small>
+                          {[
+                            item.damage,
+                            item.defense > 0 ? `+${item.defense} CA` : '',
+                            item.value,
+                          ].filter(Boolean).join(' · ')}
+                        </small>
+                      )}
+                      {item.description && <p className="texto-dnd texto-quebrado">{item.description}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {podeEditar && (
+        <form action={enviar} className="formulario-inventario">
+          <input type="hidden" name="inventario" value={JSON.stringify(lista.filter((item) => item.name.trim()))} />
+          {usuarioId && <input type="hidden" name="usuarioId" value={usuarioId} />}
+          <div className="acoes-formulario">
+            {catalogo.length > 0 && (
+              <>
+                <label className="campo campo-largo">
+                  <span>Adicionar do catálogo da aventura</span>
+                  <select value={itemCatalogo} onChange={(evento) => setItemCatalogo(evento.target.value)}>
+                    <option value="">Escolher item…</option>
+                    {catalogo.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.icon ? `${item.icon} ` : ''}{item.name} · {nomeCategoriaItem(item.category)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="botao-dnd-secundario"
+                  disabled={!itemCatalogo}
+                  onClick={adicionarDoCatalogo}
+                >
+                  + Do catálogo
+                </button>
+              </>
+            )}
+            <label className="campo campo-estreito">
+              <span>Novo item na categoria</span>
+              <select value={categoriaNova} onChange={(evento) => setCategoriaNova(evento.target.value)}>
+                {categoriasItem.map((opcao) => (
+                  <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="botao-dnd-secundario" onClick={adicionar}>
+              + Adicionar item
+            </button>
+            <button type="submit" className="botao-dnd" disabled={pendente}>
+              {pendente ? 'Salvando…' : 'Salvar inventário'}
+            </button>
+            {estado.mensagem && (
+              <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
+            )}
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}

@@ -12,15 +12,17 @@ import { dirname, resolve, sep } from 'node:path';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { isUUID } from 'class-validator';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { aventuras, entidadesAventura, itensAventura, mapasAventura, npcsAventura, pastasMapaAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
+import { aventuras, entidadesAventura, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
 import { ServicoS3 } from '../armazenamento/s3.service.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
+import { ITENS_CATALOGO_PADRAO } from './itens-padrao.js';
 import type {
   CriarAventuraDto,
   CriarItemTextoDto,
   DuplicarAventuraDto,
   EntidadeDto,
   FavoritarAventuraDto,
+  ItemCatalogoDto,
   RenomearAventuraDto,
   SalvarItemTextoDto,
 } from './aventuras.dto.js';
@@ -46,6 +48,19 @@ const colunasEntidade = {
   note: entidadesAventura.nota,
   createdAt: entidadesAventura.criadoEm,
   updatedAt: entidadesAventura.atualizadoEm,
+};
+
+const colunasItemCatalogo = {
+  id: itensCatalogoAventura.id,
+  name: itensCatalogoAventura.nome,
+  category: itensCatalogoAventura.categoria,
+  description: itensCatalogoAventura.descricao,
+  damage: itensCatalogoAventura.dano,
+  defense: itensCatalogoAventura.defesa,
+  value: itensCatalogoAventura.valor,
+  icon: itensCatalogoAventura.icone,
+  createdAt: itensCatalogoAventura.criadoEm,
+  updatedAt: itensCatalogoAventura.atualizadoEm,
 };
 
 const DIRETORIO_PUBLICO = process.env.ARQUIVOS_DIR?.trim() || 'public';
@@ -104,6 +119,8 @@ export class ServicoAventuras {
         createdAt: aventuras.criadoEm,
         updatedAt: aventuras.atualizadoEm,
       });
+    // Toda aventura nasce com um catálogo inicial de itens para o mestre editar.
+    await this.inserirItensPadrao(aventura.id);
     return { ...aventura, textCount: 0, imageCount: 0 };
   }
 
@@ -181,7 +198,38 @@ export class ServicoAventuras {
           .onConflictDoNothing();
       }
 
-      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaEntidades);
+      // Catálogo de itens: cada mapa da cópia aponta para os itens novos.
+      const catalogo = await this.servicoBanco.banco
+        .select({
+          id: itensCatalogoAventura.id,
+          nome: itensCatalogoAventura.nome,
+          categoria: itensCatalogoAventura.categoria,
+          descricao: itensCatalogoAventura.descricao,
+          dano: itensCatalogoAventura.dano,
+          defesa: itensCatalogoAventura.defesa,
+          valor: itensCatalogoAventura.valor,
+          icone: itensCatalogoAventura.icone,
+        })
+        .from(itensCatalogoAventura)
+        .where(eq(itensCatalogoAventura.aventuraId, aventuraId));
+      const mapaItens = new Map<string, string>();
+      if (catalogo.length > 0) {
+        const novosItens = catalogo.map((item) => ({
+          id: randomUUID(),
+          aventuraId: nova.id,
+          nome: item.nome,
+          categoria: item.categoria,
+          descricao: item.descricao,
+          dano: item.dano,
+          defesa: item.defesa,
+          valor: item.valor,
+          icone: item.icone,
+        }));
+        catalogo.forEach((item, indice) => mapaItens.set(item.id, novosItens[indice].id));
+        await this.servicoBanco.banco.insert(itensCatalogoAventura).values(novosItens);
+      }
+
+      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaEntidades, mapaItens);
 
       return {
         ...nova,
@@ -189,6 +237,7 @@ export class ServicoAventuras {
         imageCount: 0,
         entityCount: entidades.length,
         npcCount: vinculos.length,
+        itemCount: catalogo.length,
         mapCount,
       };
     } catch (erro) {
@@ -477,10 +526,121 @@ export class ServicoAventuras {
     return { removed: true };
   }
 
+  async listarItensCatalogo(usuarioId: string, aventuraId: string) {
+    await this.exigirDono(usuarioId, aventuraId);
+    const itens = await this.servicoBanco.banco
+      .select(colunasItemCatalogo)
+      .from(itensCatalogoAventura)
+      .where(eq(itensCatalogoAventura.aventuraId, aventuraId))
+      .orderBy(itensCatalogoAventura.categoria, itensCatalogoAventura.nome);
+    // Aventuras antigas (criadas antes do catálogo) recebem os itens padrão no
+    // primeiro acesso, para o mestre já ter uma base para o loot.
+    if (itens.length === 0) {
+      const inseridos = await this.inserirItensPadrao(aventuraId);
+      if (inseridos > 0) {
+        return this.servicoBanco.banco
+          .select(colunasItemCatalogo)
+          .from(itensCatalogoAventura)
+          .where(eq(itensCatalogoAventura.aventuraId, aventuraId))
+          .orderBy(itensCatalogoAventura.categoria, itensCatalogoAventura.nome);
+      }
+    }
+    return itens;
+  }
+
+  async criarItemCatalogo(usuarioId: string, aventuraId: string, dados: ItemCatalogoDto) {
+    await this.exigirDono(usuarioId, aventuraId);
+    const [criado] = await this.servicoBanco.banco
+      .insert(itensCatalogoAventura)
+      .values({
+        aventuraId,
+        nome: dados.name.trim(),
+        categoria: dados.category.trim(),
+        descricao: dados.description?.trim() ?? '',
+        dano: dados.damage?.trim() ?? '',
+        defesa: dados.defense ?? 0,
+        valor: dados.value?.trim() ?? '',
+        icone: dados.icon?.trim() ?? '',
+      })
+      .returning(colunasItemCatalogo);
+    await this.tocarAventura(aventuraId);
+    return criado;
+  }
+
+  async atualizarItemCatalogo(usuarioId: string, aventuraId: string, itemId: string, dados: ItemCatalogoDto) {
+    await this.exigirDono(usuarioId, aventuraId);
+    if (!isUUID(itemId)) throw new NotFoundException('Item não encontrado.');
+    const [atualizado] = await this.servicoBanco.banco
+      .update(itensCatalogoAventura)
+      .set({
+        nome: dados.name.trim(),
+        categoria: dados.category.trim(),
+        descricao: dados.description?.trim() ?? '',
+        dano: dados.damage?.trim() ?? '',
+        defesa: dados.defense ?? 0,
+        valor: dados.value?.trim() ?? '',
+        icone: dados.icon?.trim() ?? '',
+        atualizadoEm: new Date(),
+      })
+      .where(and(
+        eq(itensCatalogoAventura.id, itemId),
+        eq(itensCatalogoAventura.aventuraId, aventuraId),
+      ))
+      .returning(colunasItemCatalogo);
+    if (!atualizado) throw new NotFoundException('Item não encontrado.');
+    await this.tocarAventura(aventuraId);
+    return atualizado;
+  }
+
+  async excluirItemCatalogo(usuarioId: string, aventuraId: string, itemId: string) {
+    await this.exigirDono(usuarioId, aventuraId);
+    if (!isUUID(itemId)) throw new NotFoundException('Item não encontrado.');
+    const removidos = await this.servicoBanco.banco
+      .delete(itensCatalogoAventura)
+      .where(and(
+        eq(itensCatalogoAventura.id, itemId),
+        eq(itensCatalogoAventura.aventuraId, aventuraId),
+      ))
+      .returning({ id: itensCatalogoAventura.id });
+    if (removidos.length === 0) throw new NotFoundException('Item não encontrado.');
+    await this.tocarAventura(aventuraId);
+    return { removed: true };
+  }
+
+  /** Recoloca no catálogo os itens padrão que ainda não existem (pelo nome). */
+  async restaurarItensPadrao(usuarioId: string, aventuraId: string) {
+    await this.exigirDono(usuarioId, aventuraId);
+    const inseridos = await this.inserirItensPadrao(aventuraId);
+    await this.tocarAventura(aventuraId);
+    return { inserted: inseridos };
+  }
+
+  private async inserirItensPadrao(aventuraId: string) {
+    const existentes = await this.servicoBanco.banco
+      .select({ nome: itensCatalogoAventura.nome })
+      .from(itensCatalogoAventura)
+      .where(eq(itensCatalogoAventura.aventuraId, aventuraId));
+    const nomes = new Set(existentes.map((item) => item.nome.toLowerCase()));
+    const novos = ITENS_CATALOGO_PADRAO.filter((item) => !nomes.has(item.nome.toLowerCase()));
+    if (novos.length === 0) return 0;
+    await this.servicoBanco.banco.insert(itensCatalogoAventura).values(novos.map((item) => ({
+      aventuraId,
+      nome: item.nome,
+      categoria: item.categoria,
+      descricao: item.descricao,
+      dano: item.dano,
+      defesa: item.defesa,
+      valor: item.valor,
+      icone: item.icone,
+    })));
+    return novos.length;
+  }
+
   private async duplicarMapas(
     aventuraOrigemId: string,
     aventuraDestinoId: string,
     mapaEntidades: Map<string, string>,
+    mapaItens: Map<string, string>,
   ) {
     const { banco } = this.servicoBanco;
 
@@ -534,7 +694,7 @@ export class ServicoAventuras {
         // Arquivo ausente ou inválido: a cópia fica com um mapa vazio em vez de falhar.
       }
 
-      const remapeados = elements.map((elemento) => this.remapearElemento(elemento, mapaEntidades, mapaIds));
+      const remapeados = elements.map((elemento) => this.remapearElemento(elemento, mapaEntidades, mapaIds, mapaItens));
       const payload = JSON.stringify({ versao: 2, chao, elements: remapeados }, null, 2);
       await this.gravarLocal(
         `mapas-aventura/${aventuraDestinoId}/${novoId}.json`,
@@ -563,11 +723,12 @@ export class ServicoAventuras {
     return mapas.length;
   }
 
-  /** Reaponta referências de entidade e destinos de mapa para os novos ids da cópia. */
+  /** Reaponta referências de entidade, itens de loot e destinos de mapa para os novos ids da cópia. */
   private remapearElemento(
     elemento: ElementoMapaPessoal,
     mapaEntidades: Map<string, string>,
     mapaIds: Map<string, string>,
+    mapaItens: Map<string, string>,
   ): ElementoMapaPessoal {
     let referencia = elemento.referencia ?? null;
     if (referencia?.tipo === 'entidade') {
@@ -581,7 +742,13 @@ export class ServicoAventuras {
       destino = novoMapaId ? { ...destino, mapaId: novoMapaId } : null;
     }
 
-    return { ...elemento, referencia, destino };
+    const lootItems = (elemento.lootItems ?? []).map((item) => {
+      if (!item.itemId) return item;
+      const novoId = mapaItens.get(item.itemId);
+      return novoId ? { ...item, itemId: novoId } : { ...item, itemId: null };
+    });
+
+    return { ...elemento, referencia, destino, lootItems };
   }
 
   private tituloDoArquivo(nome: string | undefined) {

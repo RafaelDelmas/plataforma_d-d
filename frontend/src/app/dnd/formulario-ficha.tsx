@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import type { EstadoFicha } from './acoes-ficha';
+import { categoriasItem, iconeCategoriaItem, itemPadrao, type ItemInventario } from './dados-itens';
 import {
   atributos,
   bonusProficiencia,
@@ -135,10 +136,36 @@ export function FormularioFicha({
     setFicha((atual) => ({ ...atual, languages: atual.languages.filter((_, posicao) => posicao !== indice) }));
   }
 
+  function adicionarItemInventario(categoria: string) {
+    setFicha((atual) => ({
+      ...atual,
+      inventory: atual.inventory.length >= 200
+        ? atual.inventory
+        : [...atual.inventory, itemPadrao(categoria)],
+    }));
+  }
+
+  function atualizarItemInventario(indice: number, parcial: Partial<ItemInventario>) {
+    setFicha((atual) => ({
+      ...atual,
+      inventory: atual.inventory.map((item, posicao) => (
+        posicao === indice ? { ...item, ...parcial } : item
+      )),
+    }));
+  }
+
+  function removerItemInventario(indice: number) {
+    setFicha((atual) => ({
+      ...atual,
+      inventory: atual.inventory.filter((_, posicao) => posicao !== indice),
+    }));
+  }
+
   const conteudoParaSalvar = {
     ...ficha,
     powers: ficha.powers.filter((poder) => poder.name.trim() || poder.description.trim()),
     languages: ficha.languages.map((idioma) => idioma.trim()).filter(Boolean),
+    inventory: ficha.inventory.filter((item) => item.name.trim()),
   };
 
   return (
@@ -439,6 +466,152 @@ export function FormularioFicha({
         >
           + Adicionar idioma
         </button>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-inventario-edicao">
+        <h3 id="titulo-inventario-edicao">Itens e equipamento</h3>
+        <p className="descricao-secao">
+          Armas, armaduras, escudos, poções, moedas e itens quaisquer. Durante a sessão, o inventário
+          também pode ser alterado direto na ficha, sem aprovação.
+        </p>
+        {ficha.inventory.length === 0 ? (
+          <p className="texto-vazio-edicao">Nenhum item no inventário ainda.</p>
+        ) : (
+          <div className="lista-inventario-edicao">
+            {ficha.inventory.map((item, indice) => (
+              <div className="cartao-item-edicao" key={item.id}>
+                <div className="grade-campos">
+                  <label className="campo campo-mini">
+                    <span>Ícone</span>
+                    <input
+                      value={item.icon}
+                      maxLength={12}
+                      placeholder="⚔️"
+                      aria-label={`Ícone de ${item.name || 'item'}`}
+                      onChange={(evento) => atualizarItemInventario(indice, { icon: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo campo-largo">
+                    <span>Nome</span>
+                    <input
+                      value={item.name}
+                      maxLength={120}
+                      placeholder="Ex.: Espada longa"
+                      onChange={(evento) => atualizarItemInventario(indice, { name: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo">
+                    <span>Categoria</span>
+                    <select
+                      value={item.category}
+                      onChange={(evento) => atualizarItemInventario(indice, {
+                        category: evento.target.value,
+                        icon: item.icon || iconeCategoriaItem(evento.target.value),
+                      })}
+                    >
+                      {categoriasItem.map((opcao) => (
+                        <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="campo campo-mini">
+                    <span>Qtd.</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      value={item.quantity}
+                      onChange={(evento) => atualizarItemInventario(indice, {
+                        quantity: paraInteiro(evento.target.value, 0, 9999, 1),
+                      })}
+                    />
+                  </label>
+                  <label className="campo campo-mini">
+                    <span>Defesa</span>
+                    <input
+                      type="number"
+                      min={-99}
+                      max={99}
+                      value={item.defense}
+                      onChange={(evento) => atualizarItemInventario(indice, {
+                        defense: paraInteiro(evento.target.value, -99, 99, 0),
+                      })}
+                    />
+                  </label>
+                  <label className="campo campo-mini">
+                    <span>Dano</span>
+                    <input
+                      value={item.damage}
+                      maxLength={120}
+                      placeholder="1d8"
+                      onChange={(evento) => atualizarItemInventario(indice, { damage: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo campo-mini">
+                    <span>Valor</span>
+                    <input
+                      value={item.value}
+                      maxLength={80}
+                      placeholder="15 po"
+                      onChange={(evento) => atualizarItemInventario(indice, { value: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo campo-check">
+                    <span>Equipado</span>
+                    <input
+                      type="checkbox"
+                      checked={item.equipped}
+                      onChange={(evento) => atualizarItemInventario(indice, { equipped: evento.target.checked })}
+                    />
+                  </label>
+                </div>
+                <label className="campo">
+                  <span>Descrição e propriedades</span>
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={item.description}
+                    placeholder="Efeitos, propriedades, observações…"
+                    onChange={(evento) => atualizarItemInventario(indice, { description: evento.target.value })}
+                  />
+                </label>
+                <div className="acoes-poder">
+                  <button
+                    type="button"
+                    className="botao-dnd-secundario perigo remover-poder"
+                    onClick={() => removerItemInventario(indice)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="acoes-formulario adicionar-item-inventario">
+          <label className="campo campo-estreito">
+            <span>Nova categoria</span>
+            <select
+              defaultValue=""
+              onChange={(evento) => {
+                if (evento.target.value) adicionarItemInventario(evento.target.value);
+              }}
+            >
+              <option value="">Escolher…</option>
+              {categoriasItem.map((opcao) => (
+                <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="botao-dnd-secundario"
+            onClick={() => adicionarItemInventario('outro')}
+            disabled={ficha.inventory.length >= 200}
+          >
+            + Adicionar item
+          </button>
+        </div>
       </section>
 
       <section className="secao-formulario" aria-labelledby="titulo-historia-edicao">

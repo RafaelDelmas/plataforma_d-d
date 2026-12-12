@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../infraestrutura/sessao';
+import { FormularioExcluirSessao } from '../formulario-excluir-sessao';
 import { FormularioSessao } from '../formulario-sessao';
 
 export const metadata: Metadata = { title: 'Sessões | D&D' };
@@ -102,6 +103,14 @@ export default async function PaginaSessoes() {
                     {sessao.role === 'owner' ? 'Você é mestre' : 'Participante'}
                   </span>
                   <Link href={`/dnd/sessoes/${sessao.id}`} className="botao-dnd">Abrir</Link>
+                  {sessao.role === 'owner' && (
+                    <FormularioExcluirSessao
+                      sessaoId={sessao.id}
+                      rotulo="Excluir"
+                      className="botao-dnd-secundario perigo pequeno"
+                      confirmacao={`Excluir a sessão "${sessao.name}" e tudo o que nela foi criado? Esta ação não pode ser desfeita.`}
+                    />
+                  )}
                 </div>
               ))}
             </div>

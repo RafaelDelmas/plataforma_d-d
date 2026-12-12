@@ -1,9 +1,11 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
-import type { TipoNpc } from '../banco/esquema.js';
+import type { TipoNpc, TipoRelacaoNpc } from '../banco/esquema.js';
 import { ConteudoFichaDto } from '../fichas/fichas.dto.js';
 
-export const tiposNpc: TipoNpc[] = ['npc', 'aliado'];
+export const tiposNpc: TipoNpc[] = ['npc', 'aliado', 'vilao'];
+
+export const tiposRelacaoNpc: TipoRelacaoNpc[] = ['aliado', 'inimigo'];
 
 export class CriarNpcDto {
   @IsString()
@@ -62,4 +64,12 @@ export class DuplicarNpcDto {
 export class VincularNpcDto {
   @IsUUID()
   npcId!: string;
+}
+
+export class CriarRelacaoNpcDto {
+  @IsUUID()
+  relatedNpcId!: string;
+
+  @IsIn(tiposRelacaoNpc)
+  kind!: TipoRelacaoNpc;
 }

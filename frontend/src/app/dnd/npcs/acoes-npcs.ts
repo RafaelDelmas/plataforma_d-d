@@ -7,7 +7,7 @@ import { obterTokenSessao } from '../../../infraestrutura/sessao';
 import type { EstadoFicha } from '../acoes-ficha';
 import { carregarPericiasCustom } from '../carregar-pericias';
 import { normalizarConteudo, type ConteudoFicha } from '../dados-ficha';
-import type { TipoNpc } from '../dados-npcs';
+import type { TipoNpc, TipoRelacaoNpc } from '../dados-npcs';
 
 function lerTexto(formulario: FormData, chave: string) {
   const bruto = formulario.get(chave);
@@ -15,7 +15,7 @@ function lerTexto(formulario: FormData, chave: string) {
 }
 
 function normalizarTipo(valor: string): TipoNpc | null {
-  return valor === 'npc' || valor === 'aliado' ? valor : null;
+  return valor === 'npc' || valor === 'aliado' || valor === 'vilao' ? valor : null;
 }
 
 function comErro(caminho: string, mensagem: string): never {
@@ -46,7 +46,7 @@ export async function criarNpcBiblioteca(formulario: FormData) {
   const nome = lerTexto(formulario, 'name').trim();
   const tipo = normalizarTipo(lerTexto(formulario, 'kind'));
   if (!nome || nome.length > 120) comErro('/dnd/npcs', 'Informe um nome de até 120 caracteres.');
-  if (!tipo) comErro('/dnd/npcs', 'Escolha NPC ou aliado.');
+  if (!tipo) comErro('/dnd/npcs', 'Escolha NPC, aliado ou vilão.');
 
   const resposta = await requisitarApi('/npcs', {
     method: 'POST',
@@ -71,7 +71,7 @@ export async function criarNpcNaAventura(formulario: FormData) {
   const tipo = normalizarTipo(lerTexto(formulario, 'kind'));
   if (!aventuraId) comErro('/dnd/aventuras', 'Aventura inválida.');
   if (!nome || nome.length > 120) comErro(`/dnd/aventuras/${aventuraId}/npcs`, 'Informe um nome de até 120 caracteres.');
-  if (!tipo) comErro(`/dnd/aventuras/${aventuraId}/npcs`, 'Escolha NPC ou aliado.');
+  if (!tipo) comErro(`/dnd/aventuras/${aventuraId}/npcs`, 'Escolha NPC, aliado ou vilão.');
 
   const resposta = await requisitarApi('/npcs', {
     method: 'POST',
@@ -102,7 +102,7 @@ export async function salvarNpc(_estado: EstadoFicha, formulario: FormData): Pro
   if (!conteudo) return { situacao: 'erro', mensagem: 'Não foi possível ler os dados da ficha.' };
 
   const tipo = normalizarTipo(lerTexto(formulario, 'kind'));
-  if (!tipo) return { situacao: 'erro', mensagem: 'Escolha NPC ou aliado.' };
+  if (!tipo) return { situacao: 'erro', mensagem: 'Escolha NPC, aliado ou vilão.' };
 
   const nomeAtual = lerTexto(formulario, 'nomeAtual').trim();
   const nome = (conteudo.characterName.trim() || nomeAtual).slice(0, 120);
@@ -255,4 +255,59 @@ export async function desvincularNpcAventura(formulario: FormData) {
   revalidatePath(`/dnd/aventuras/${aventuraId}`);
   revalidatePath(`/dnd/aventuras/${aventuraId}/npcs`);
   redirect(`/dnd/aventuras/${aventuraId}/npcs`);
+}
+
+export async function adicionarRelacaoNpc(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const npcId = lerTexto(formulario, 'npcId');
+  const relatedNpcId = lerTexto(formulario, 'relatedNpcId');
+  const tipoBruto = lerTexto(formulario, 'kind');
+  if (!npcId) comErro('/dnd/npcs', 'NPC inválido.');
+  if (!relatedNpcId) comErro(`/dnd/npcs/${npcId}`, 'Escolha outra ficha para relacionar.');
+
+  const tipo: TipoRelacaoNpc | null =
+    tipoBruto === 'aliado' || tipoBruto === 'inimigo' ? tipoBruto : null;
+  if (!tipo) comErro(`/dnd/npcs/${npcId}`, 'Escolha se a relação é de aliado ou de inimigo.');
+
+  const resposta = await requisitarApi(`/npcs/${encodeURIComponent(npcId)}/relations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ relatedNpcId, kind: tipo }),
+  }, token).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) redirect('/dnd');
+  if (!resposta?.ok) {
+    comErro(`/dnd/npcs/${npcId}`, await mensagemDaResposta(resposta, 'Não foi possível criar a relação.'));
+  }
+
+  revalidatePath('/dnd/npcs');
+  revalidatePath(`/dnd/npcs/${npcId}`);
+  revalidatePath(`/dnd/npcs/${relatedNpcId}`);
+  redirect(`/dnd/npcs/${npcId}`);
+}
+
+export async function removerRelacaoNpc(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const npcId = lerTexto(formulario, 'npcId');
+  const relacaoId = lerTexto(formulario, 'relacaoId');
+  if (!npcId || !relacaoId) comErro('/dnd/npcs', 'Relação inválida.');
+
+  const resposta = await requisitarApi(
+    `/npcs/${encodeURIComponent(npcId)}/relations/${encodeURIComponent(relacaoId)}`,
+    { method: 'DELETE' },
+    token,
+  ).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) redirect('/dnd');
+  if (!resposta?.ok) {
+    comErro(`/dnd/npcs/${npcId}`, await mensagemDaResposta(resposta, 'Não foi possível remover a relação.'));
+  }
+
+  revalidatePath('/dnd/npcs');
+  revalidatePath(`/dnd/npcs/${npcId}`);
+  redirect(`/dnd/npcs/${npcId}`);
 }

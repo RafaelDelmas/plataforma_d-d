@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import type {
   DestinoElementoMapa,
   ElementoMapaPessoal,
+  ItemLootMapa,
   ReferenciaElementoMapa,
 } from '../banco/esquema.js';
 import type { ElementoMapaPessoalDto } from './mapas.dto.js';
@@ -42,6 +43,17 @@ export function validarElementosMapa(elementos: ElementoMapaPessoalDto[]): Eleme
     const lootLimpo = elemento.tipo === 'sprite' && elemento.loot?.trim()
       ? elemento.loot.trim()
       : null;
+    const lootItems: ItemLootMapa[] = elemento.tipo === 'sprite' && Array.isArray(elemento.lootItems)
+      ? elemento.lootItems
+          .filter((item) => item && typeof item.nome === 'string' && item.nome.trim().length > 0)
+          .slice(0, 50)
+          .map((item) => ({
+            itemId: item.itemId ?? null,
+            nome: item.nome.trim().slice(0, 120),
+            quantidade: Math.min(999, Math.max(1, Math.trunc(Number(item.quantidade)) || 1)),
+            descricao: item.descricao?.trim().slice(0, 300) ?? '',
+          }))
+      : [];
     const attacksLimpo = elemento.tipo === 'sprite' && elemento.attacks?.trim()
       ? elemento.attacks.trim()
       : null;
@@ -93,6 +105,7 @@ export function validarElementosMapa(elementos: ElementoMapaPessoalDto[]): Eleme
       hpCurrent: elemento.tipo === 'sprite' ? (elemento.hpCurrent ?? null) : null,
       hpMax: elemento.tipo === 'sprite' ? (elemento.hpMax ?? null) : null,
       loot: lootLimpo,
+      lootItems,
       attacks: attacksLimpo,
       notes: elemento.notes?.trim() ? elemento.notes.trim() : null,
       referencia,

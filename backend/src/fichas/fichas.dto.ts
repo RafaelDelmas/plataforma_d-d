@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import type { ChaveAtributo } from '../banco/esquema.js';
 import { chavesAtributos } from './fichas.conteudo.js';
 
@@ -41,6 +41,19 @@ export class PoderDto {
   @IsOptional() @IsInt() @Min(0) @Max(30) level!: number | null;
 }
 
+export class ItemInventarioDto {
+  @IsOptional() @IsUUID() id?: string;
+  @IsString() @MaxLength(120) name!: string;
+  @IsString() @MaxLength(40) category!: string;
+  @IsInt() @Min(0) @Max(9999) quantity!: number;
+  @IsString() @MaxLength(2000) description!: string;
+  @IsString() @MaxLength(120) damage!: string;
+  @IsInt() @Min(-99) @Max(99) defense!: number;
+  @IsString() @MaxLength(80) value!: string;
+  @IsBoolean() equipped!: boolean;
+  @IsString() @MaxLength(12) icon!: string;
+}
+
 export class ConteudoFichaDto {
   @IsString() @MaxLength(120) characterName!: string;
   @IsString() @MaxLength(60) race!: string;
@@ -67,6 +80,9 @@ export class ConteudoFichaDto {
   @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true })
   languages!: string[];
 
+  @IsArray() @ArrayMaxSize(200)
+  @ValidateNested({ each: true }) @Type(() => ItemInventarioDto) inventory!: ItemInventarioDto[];
+
   @IsString() @MaxLength(8000) history!: string;
   @IsString() @MaxLength(4000) notes!: string;
 }
@@ -81,4 +97,10 @@ export class AtualizarAnotacoesDto {
 
 export class AtualizarVidaDto {
   @IsInt() @Min(0) @Max(999) current!: number;
+}
+
+export class AtualizarInventarioDto {
+  @IsArray() @ArrayMaxSize(200)
+  @ValidateNested({ each: true }) @Type(() => ItemInventarioDto)
+  inventory!: ItemInventarioDto[];
 }

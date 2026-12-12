@@ -148,6 +148,27 @@
       "when": 1797098955361,
       "tag": "0020_npcs_aliados",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797101110039,
+      "tag": "0021_npc_relacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797101363693,
+      "tag": "0022_cronometro_sessao",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797113420158,
+      "tag": "0023_catalogo_itens_inventario",
+      "breakpoints": true
     }
   ]
 }

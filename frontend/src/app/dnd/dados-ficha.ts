@@ -1,3 +1,5 @@
+import { normalizarInventario, type ItemInventario } from './dados-itens';
+
 export type ChaveAtributo = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 
 export type ConteudoFicha = {
@@ -16,6 +18,8 @@ export type ConteudoFicha = {
   skills: { key: string; value: number }[];
   powers: { name: string; description: string; level: number | null }[];
   languages: string[];
+  /** Armas, armaduras, poções, moedas e itens quaisquer do personagem. */
+  inventory: ItemInventario[];
   history: string;
   notes: string;
 };
@@ -35,6 +39,7 @@ export type FichaDeUsuario = {
   content: ConteudoFicha;
   updatedAt: string | null;
   editable: boolean;
+  liveSession: { id: string; name: string; adventureId: string | null } | null;
   pendingContent: ConteudoFicha | null;
   pendingAt: string | null;
 };
@@ -51,6 +56,14 @@ export type LinhaMesa = {
 
 export type ItemIniciativa = { nome: string; valor: number };
 export type IniciativaMesa = { ordem: ItemIniciativa[]; turno: number } | null;
+
+/** Estado do cronômetro da sessão; o total é calculado no cliente. */
+export type CronometroSessao = {
+  startedAt: string | null;
+  runningSince: string | null;
+  accumulatedMs: number;
+  endedAt: string | null;
+};
 
 export type ModoRolagem = 'normal' | 'advantage' | 'disadvantage';
 
@@ -76,7 +89,49 @@ export type Mensagem = {
 
 export type MapaXp = Record<string, number>;
 
-export type IconeMapa = 'monstro' | 'aliado' | 'bau' | 'porta' | 'armadilha' | 'marcador';
+export type IconeMapa =
+  | 'monstro'
+  | 'aliado'
+  | 'bau'
+  | 'porta'
+  | 'armadilha'
+  | 'marcador'
+  | 'esqueleto'
+  | 'zumbi'
+  | 'goblin'
+  | 'aranha'
+  | 'rato'
+  | 'morcego'
+  | 'lobo'
+  | 'serpente'
+  | 'dragao'
+  | 'golem'
+  | 'fantasma'
+  | 'vampiro'
+  | 'troll'
+  | 'npc'
+  | 'nobre'
+  | 'crianca'
+  | 'chave'
+  | 'pocao'
+  | 'livro'
+  | 'pergaminho'
+  | 'arma'
+  | 'escudo'
+  | 'fogueira'
+  | 'cama'
+  | 'mesa'
+  | 'barril'
+  | 'arvore'
+  | 'pedra'
+  | 'agua'
+  | 'ponte'
+  | 'escada'
+  | 'torre'
+  | 'tumba'
+  | 'cristal'
+  | 'altar'
+  | 'teia';
 
 export type TipoElementoMapa = 'sprite' | 'titulo';
 
@@ -92,6 +147,15 @@ export type ReferenciaElemento = {
 export type DestinoElemento = {
   mapaId: string;
   nome: string;
+};
+
+/** Item de loot preso a um elemento do mapa (baú, criatura, sala...). */
+export type ItemLootMapa = {
+  /** Id no catálogo da aventura; null em mapas pessoais ou itens manuais. */
+  itemId: string | null;
+  nome: string;
+  quantidade: number;
+  descricao: string;
 };
 
 export type ElementoMapa = {
@@ -110,6 +174,7 @@ export type ElementoMapa = {
   hpCurrent: number | null;
   hpMax: number | null;
   loot: string | null;
+  lootItems?: ItemLootMapa[];
   attacks: string | null;
   notes: string | null;
   referencia?: ReferenciaElemento | null;
@@ -264,6 +329,7 @@ export function conteudoPadrao(): ConteudoFicha {
     skills: pericias.map((pericia) => ({ key: pericia.chave, value: 0 })),
     powers: [],
     languages: [],
+    inventory: [],
     history: '',
     notes: '',
   };
@@ -379,6 +445,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
             .filter((idioma) => idioma.length > 0),
         )].slice(0, 20)
       : [],
+    inventory: normalizarInventario(parcial.inventory),
     history: texto(parcial.history, '', 8000),
     notes: texto(parcial.notes, base.notes, 4000),
   };

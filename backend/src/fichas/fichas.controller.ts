@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Header, Param, Post, Put } from '@nestjs/common';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
-import { AtualizarAnotacoesDto, AtualizarFichaDto, AtualizarVidaDto, CriarPericiaDto } from './fichas.dto.js';
+import { AtualizarAnotacoesDto, AtualizarFichaDto, AtualizarInventarioDto, AtualizarVidaDto, CriarPericiaDto } from './fichas.dto.js';
 import { ServicoFichas } from './fichas.service.js';
 
 function exigirMestre(sessao: SessaoAtiva) {
@@ -35,6 +35,12 @@ export class ControladorFichas {
   @Header('Cache-Control', 'no-store')
   salvarMinhaVida(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarVidaDto) {
     return this.fichas.atualizarVidaPropria(sessao.usuario.id, dados.current);
+  }
+
+  @Put('me/inventory')
+  @Header('Cache-Control', 'no-store')
+  salvarMeuInventario(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarInventarioDto) {
+    return this.fichas.salvarInventarioProprio(sessao.usuario.id, dados.inventory);
   }
 
   @Get('skills')
@@ -98,6 +104,22 @@ export class ControladorFichasAdmin {
     return this.fichas.atualizarVidaDeUsuario(
       usuarioId,
       dados.current,
+      sessao.usuario.id,
+      sessao.usuario.role === 'admin',
+    );
+  }
+
+  @Put(':usuarioId/inventory')
+  @Header('Cache-Control', 'no-store')
+  salvarInventario(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('usuarioId') usuarioId: string,
+    @Body() dados: AtualizarInventarioDto,
+  ) {
+    exigirMestre(sessao);
+    return this.fichas.salvarInventarioDeUsuario(
+      usuarioId,
+      dados.inventory,
       sessao.usuario.id,
       sessao.usuario.role === 'admin',
     );

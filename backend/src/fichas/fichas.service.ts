@@ -2,10 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { isUUID } from 'class-validator';
 import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios } from '../banco/esquema.js';
-import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
+import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios, type ItemInventario } from '../banco/esquema.js';import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
 import { chaveDePericia, chavesPericias, normalizarConteudo } from './fichas.conteudo.js';
-import type { ConteudoFichaDto, CriarPericiaDto } from './fichas.dto.js';
+import type { ConteudoFichaDto, CriarPericiaDto, ItemInventarioDto } from './fichas.dto.js';
 
 const camposPublicosUsuario = { id: usuarios.id, name: usuarios.nome, email: usuarios.email, role: usuarios.perfil };
 
@@ -84,6 +83,24 @@ export class ServicoFichas {
     return this.gravarVida(usuarioId, valor, solicitanteId);
   }
 
+  /** Inventário do jogador: edição direta durante a sessão, sem passar pela aprovação. */
+  async salvarInventarioProprio(usuarioId: string, inventario: ItemInventarioDto[]) {
+    await this.exigirEdicao(usuarioId);
+    return this.gravarInventario(usuarioId, inventario, usuarioId);
+  }
+
+  /** Inventário aplicado pelo mestre (admin grava a qualquer momento). */
+  async salvarInventarioDeUsuario(
+    usuarioId: string,
+    inventario: ItemInventarioDto[],
+    solicitanteId: string,
+    edicaoLivre = false,
+  ) {
+    await this.buscarConta(usuarioId);
+    if (!edicaoLivre) await this.exigirEdicao(usuarioId);
+    return this.gravarInventario(usuarioId, inventario, solicitanteId);
+  }
+
   async listar() {
     const linhas = await this.servicoBanco.banco
       .select({
@@ -109,11 +126,13 @@ export class ServicoFichas {
   async obterDeUsuario(usuarioId: string, edicaoLivre = false) {
     const conta = await this.buscarConta(usuarioId);
     const linha = await this.buscar(usuarioId);
+    const sessao = await this.sessaoAtiva(usuarioId);
     return {
       user: conta,
       content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
       updatedAt: linha?.atualizadoEm ?? null,
-      editable: edicaoLivre || await this.emSessaoAtiva(usuarioId),
+      editable: edicaoLivre || Boolean(sessao),
+      liveSession: sessao,
       pendingContent: linha?.conteudoPendente ?? null,
       pendingAt: linha?.pendenteEm ?? null,
     };
@@ -180,7 +199,7 @@ export class ServicoFichas {
 
   private async sessaoAtiva(usuarioId: string) {
     const [linha] = await this.servicoBanco.banco
-      .select({ id: sessoesJogo.id, name: sessoesJogo.nome })
+      .select({ id: sessoesJogo.id, name: sessoesJogo.nome, adventureId: sessoesJogo.aventuraId })
       .from(sessoesJogo)
       .leftJoin(convites, and(
         eq(convites.sessaoId, sessoesJogo.id),
@@ -271,6 +290,77 @@ export class ServicoFichas {
       };
       await Promise.all(
         [...destinos].map((destino) => this.tempoReal!.publicarParaUsuario(destino, 'mesa:vida', dados)),
+      );
+    }
+  }
+
+  private async gravarInventario(
+    usuarioId: string,
+    inventario: ItemInventarioDto[],
+    solicitanteId: string,
+  ) {
+    const linha = await this.buscar(usuarioId);
+    const base = linha?.conteudo ?? normalizarConteudo({});
+    const conteudo = normalizarConteudo(
+      { ...base, inventory: inventario },
+      await this.chavesPericiasCustom(),
+    );
+    const agora = new Date();
+
+    if (linha) {
+      // A edição de itens é estado de jogo: não mexe na edição pendente da ficha.
+      await this.servicoBanco.banco
+        .update(fichas)
+        .set({ conteudo, atualizadoEm: agora })
+        .where(eq(fichas.usuarioId, usuarioId));
+    } else {
+      await this.servicoBanco.banco.insert(fichas).values({ usuarioId, conteudo });
+    }
+
+    const conta = await this.buscarConta(usuarioId);
+    await this.publicarInventario(usuarioId, conta.name, solicitanteId, conteudo.inventory);
+    return { inventory: conteudo.inventory, updatedAt: agora };
+  }
+
+  private async publicarInventario(
+    usuarioId: string,
+    nome: string,
+    solicitanteId: string,
+    inventory: ItemInventario[],
+  ) {
+    if (!this.tempoReal) return;
+    const { banco } = this.servicoBanco;
+
+    const ativas = await banco
+      .select({ sessaoId: sessoesJogo.id })
+      .from(sessoesJogo)
+      .leftJoin(convites, and(
+        eq(convites.sessaoId, sessoesJogo.id),
+        eq(convites.usuarioId, usuarioId),
+        eq(convites.status, 'accepted'),
+      ))
+      .where(and(
+        eq(sessoesJogo.status, 'active'),
+        or(eq(sessoesJogo.donoId, usuarioId), isNotNull(convites.id)),
+      ));
+
+    for (const { sessaoId } of ativas) {
+      const membros = await banco
+        .select({ id: convites.usuarioId })
+        .from(convites)
+        .where(and(eq(convites.sessaoId, sessaoId), eq(convites.status, 'accepted')));
+      const [dono] = await banco
+        .select({ ownerId: sessoesJogo.donoId })
+        .from(sessoesJogo)
+        .where(eq(sessoesJogo.id, sessaoId))
+        .limit(1);
+
+      const destinos = new Set(membros.map((membro) => membro.id));
+      if (dono) destinos.add(dono.ownerId);
+
+      const dados = { sessaoId, usuarioId, nome, inventory, por: solicitanteId };
+      await Promise.all(
+        [...destinos].map((destino) => this.tempoReal!.publicarParaUsuario(destino, 'mesa:inventario', dados)),
       );
     }
   }

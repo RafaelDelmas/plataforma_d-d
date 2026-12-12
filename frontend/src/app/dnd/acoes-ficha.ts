@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../infraestrutura/api';
 import { obterTokenSessao } from '../../infraestrutura/sessao';
 import { normalizarConteudo, type ConteudoFicha } from './dados-ficha';
+import { normalizarInventario, type ItemInventario } from './dados-itens';
 import { carregarPericiasCustom } from './carregar-pericias';
 
 export type EstadoFicha = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
@@ -51,6 +52,42 @@ export async function salvarFicha(_estado: EstadoFicha, formulario: FormData): P
     situacao: 'sucesso',
     mensagem: usuarioId ? 'Ficha salva com sucesso.' : 'Edição enviada para aprovação do mestre.',
   };
+}
+
+/** Inventário: grava direto (sem aprovação) durante a sessão, pelo jogador ou pelo mestre. */
+export async function salvarInventario(_estado: EstadoFicha, formulario: FormData): Promise<EstadoFicha> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const bruto = formulario.get('inventario');
+  let itens: ItemInventario[] = [];
+  try {
+    itens = normalizarInventario(typeof bruto === 'string' ? JSON.parse(bruto) : []);
+  } catch {
+    return { situacao: 'erro', mensagem: 'Não foi possível ler os itens do inventário.' };
+  }
+
+  const usuarioId = typeof formulario.get('usuarioId') === 'string' ? String(formulario.get('usuarioId')) : '';
+  const caminho = usuarioId
+    ? `/admin/sheets/${encodeURIComponent(usuarioId)}/inventory`
+    : '/sheets/me/inventory';
+
+  const resposta = await requisitarApi(caminho, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inventory: itens }),
+  }, token).catch(() => null);
+
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) {
+    const corpo = await resposta.json().catch(() => null) as { message?: string } | null;
+    return { situacao: 'erro', mensagem: corpo?.message ?? 'A edição do inventário só é liberada durante a sessão.' };
+  }
+  if (!resposta?.ok) return { situacao: 'erro', mensagem: 'Não foi possível salvar o inventário. Tente novamente.' };
+
+  revalidatePath(usuarioId ? `/dnd/fichas/${usuarioId}` : '/dnd/minha-ficha');
+  revalidatePath('/dnd/minha-ficha');
+  return { situacao: 'sucesso', mensagem: 'Inventário atualizado.' };
 }
 
 export async function salvarAnotacoes(_estado: EstadoFicha, formulario: FormData): Promise<EstadoFicha> {

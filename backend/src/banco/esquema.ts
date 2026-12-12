@@ -54,6 +54,34 @@ export const aventuras = pgTable('adventures', {
   atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (tabela) => [index('adventures_user_idx').on(tabela.usuarioId)]);
 
+// Catálogo de itens da aventura: o mestre monta o "tesouro" e o equipamento
+// disponível naquela campanha. Cada aventura nasce com itens padrão e pode
+// criar, editar e excluir os próprios. Os mapas apontam para estes itens no
+// loot dos baús e criaturas.
+export const itensCatalogoAventura = pgTable('adventure_catalog_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  aventuraId: uuid('adventure_id').notNull().references(() => aventuras.id, { onDelete: 'cascade' }),
+  nome: varchar('name', { length: 120 }).notNull(),
+  categoria: varchar('category', { length: 40 }).notNull(),
+  descricao: varchar('description', { length: 2000 }).default('').notNull(),
+  dano: varchar('damage', { length: 120 }).default('').notNull(),
+  defesa: integer('defense').default(0).notNull(),
+  valor: varchar('value', { length: 80 }).default('').notNull(),
+  icone: varchar('icon', { length: 12 }).default('').notNull(),
+  criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (tabela) => [index('adventure_catalog_items_adventure_idx').on(tabela.aventuraId)]);
+
+// Cronômetro da sessão: guarda o primeiro início, o trecho em execução, o total
+// acumulado dos trechos pausados e quando foi encerrado. O contador é calculado
+// no cliente a partir desses marcos, sem gravar a cada segundo.
+export type CronometroSessao = {
+  startedAt: string | null;
+  runningSince: string | null;
+  accumulatedMs: number;
+  endedAt: string | null;
+};
+
 export const sessoesJogo = pgTable('game_sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
   nome: varchar('name', { length: 120 }).notNull(),
@@ -65,6 +93,7 @@ export const sessoesJogo = pgTable('game_sessions', {
   notasMesa: text('table_notes'),
   xp: jsonb('xp').$type<Record<string, number> | null>(),
   combatMap: jsonb('combat_map').$type<MapaCombate | null>(),
+  cronometro: jsonb('timer').$type<CronometroSessao | null>(),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (tabela) => [index('game_sessions_adventure_idx').on(tabela.aventuraId)]);
 
@@ -78,6 +107,28 @@ export const convites = pgTable('session_invites', {
 }, (tabela) => [unique('session_invites_session_user_unique').on(tabela.sessaoId, tabela.usuarioId)]);
 
 export type ChaveAtributo = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
+
+/**
+ * Item do inventário do personagem. O catálogo da aventura e o inventário da
+ * ficha compartilham o mesmo formato: armas, armaduras, escudos, poções,
+ * moedas e itens quaisquer. `category` é texto livre (com sugestões na UI).
+ */
+export type ItemInventario = {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  description: string;
+  /** Dano da arma (ex.: "1d8 cortante"). */
+  damage: string;
+  /** Bônus de defesa/CA de armaduras e escudos. */
+  defense: number;
+  /** Preço ou valor descritivo (ex.: "15 po"). */
+  value: string;
+  equipped: boolean;
+  /** Emoji/ícone curto para exibição. */
+  icon: string;
+};
 
 export type ConteudoFicha = {
   characterName: string;
@@ -94,6 +145,7 @@ export type ConteudoFicha = {
   skills: { key: string; value: number }[];
   powers: { name: string; description: string; level: number | null }[];
   languages: string[];
+  inventory: ItemInventario[];
   history: string;
   notes: string;
 };
@@ -111,7 +163,7 @@ export const fichas = pgTable('character_sheets', {
 // Fichas de NPCs e aliados do mestre: uma biblioteca pessoal (não vinculada a
 // uma aventura específica) que pode ser reaproveitada e duplicada. O conteúdo
 // usa o mesmo JSON da ficha de personagem, então o editor é compartilhado.
-export type TipoNpc = 'npc' | 'aliado';
+export type TipoNpc = 'npc' | 'aliado' | 'vilao';
 
 export const fichasNpc = pgTable('npc_sheets', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -132,6 +184,22 @@ export const npcsAventura = pgTable('adventure_npcs', {
   primaryKey({ columns: [tabela.aventuraId, tabela.npcId] }),
   index('adventure_npcs_adventure_idx').on(tabela.aventuraId),
   index('adventure_npcs_npc_idx').on(tabela.npcId),
+]);
+
+// Relação entre duas fichas da biblioteca do mestre: "aliado de" ou "inimigo de".
+// A relação é única por par (em qualquer direção) e exibida nas duas fichas.
+export type TipoRelacaoNpc = 'aliado' | 'inimigo';
+
+export const relacoesNpc = pgTable('npc_relations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  npcId: uuid('npc_id').notNull().references(() => fichasNpc.id, { onDelete: 'cascade' }),
+  relacionadoId: uuid('related_npc_id').notNull().references(() => fichasNpc.id, { onDelete: 'cascade' }),
+  tipo: varchar('kind', { length: 12 }).$type<TipoRelacaoNpc>().notNull(),
+  criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (tabela) => [
+  unique('npc_relations_pair_unique').on(tabela.npcId, tabela.relacionadoId),
+  index('npc_relations_npc_idx').on(tabela.npcId),
+  index('npc_relations_related_idx').on(tabela.relacionadoId),
 ]);
 
 export const condicoes = pgTable('session_conditions', {
@@ -203,6 +271,19 @@ export type DestinoElementoMapa = {
   nome: string;
 };
 
+/**
+ * Item de loot preso a um elemento do mapa (baú, criatura, sala...). `itemId`
+ * aponta para o catálogo da aventura quando existir; `nome` fica gravado como
+ * fallback para o mapa continuar legível se o item de origem for removido.
+ * Mapas pessoais usam `itemId: null` e apenas o texto livre.
+ */
+export type ItemLootMapa = {
+  itemId: string | null;
+  nome: string;
+  quantidade: number;
+  descricao: string;
+};
+
 export type ElementoMapaPessoal = {
   id: string;
   name: string;
@@ -219,6 +300,7 @@ export type ElementoMapaPessoal = {
   hpCurrent: number | null;
   hpMax: number | null;
   loot: string | null;
+  lootItems: ItemLootMapa[];
   attacks: string | null;
   notes: string | null;
   referencia?: ReferenciaElementoMapa | null;

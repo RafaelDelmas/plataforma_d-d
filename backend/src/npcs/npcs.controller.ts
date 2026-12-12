@@ -4,6 +4,7 @@ import {
   AtualizarMetadadosNpcDto,
   AtualizarNpcDto,
   CriarNpcDto,
+  CriarRelacaoNpcDto,
   DuplicarNpcDto,
   VincularNpcDto,
 } from './npcs.dto.js';
@@ -70,6 +71,28 @@ export class ControladorNpcs {
   duplicar(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: DuplicarNpcDto) {
     exigirMestre(sessao);
     return this.npcs.duplicar(sessao.usuario.id, id, dados);
+  }
+
+  @Post(':id/relations')
+  @Header('Cache-Control', 'no-store')
+  adicionarRelacao(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Body() dados: CriarRelacaoNpcDto,
+  ) {
+    exigirMestre(sessao);
+    return this.npcs.adicionarRelacao(sessao.usuario.id, id, dados);
+  }
+
+  @Delete(':id/relations/:relationId')
+  @Header('Cache-Control', 'no-store')
+  excluirRelacao(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('relationId') relationId: string,
+  ) {
+    exigirMestre(sessao);
+    return this.npcs.excluirRelacao(sessao.usuario.id, id, relationId);
   }
 }
 
