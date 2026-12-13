@@ -36,11 +36,12 @@ export class ServicoAutenticacao {
     const { banco } = this.servicoBanco;
     console.log('[LOGIN] Tentativa de login para email:', dados.email);
     console.log('[LOGIN] ADMIN_EMAIL env:', process.env.ADMIN_EMAIL ?? '<não definido>');
-    console.log('[LOGIN] ADMIN_PASSWORD definido:', !!process.env.ADMIN_PASSWORD);
+    console.log('[LOGIN] ADMIN_PASSWORD valor real:', process.env.ADMIN_PASSWORD ?? '<não definido>');
 
-    const [usuariosExistentes] = await banco.select({ id: usuarios.id, email: usuarios.email, role: usuarios.perfil })
+    const listaUsuarios = await banco.select({ id: usuarios.id, email: usuarios.email, role: usuarios.perfil })
       .from(usuarios).limit(5);
-    console.log('[LOGIN] Usuários existentes (máx 5):', JSON.stringify(usuariosExistentes));
+    console.log('[LOGIN] Usuários existentes (máx 5):', JSON.stringify(listaUsuarios ?? 'null/undefined'));
+    console.log('[LOGIN] Tipo da lista:', typeof listaUsuarios, 'é array:', Array.isArray(listaUsuarios));
 
     const [conta] = await banco.select({ ...camposPublicosUsuario, hashSenha: usuarios.hashSenha })
       .from(usuarios).where(eq(usuarios.email, dados.email)).limit(1);
