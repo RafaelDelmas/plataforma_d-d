@@ -891,68 +891,100 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .resumo-combate-vida { margin-top: .75rem; }
 
-/* ---------- Ficha em abas (Geral, Habilidades, Equipamento, Inventário, História) ---------- */
-.abas-ficha { scroll-margin-top: 8.5rem; }
-.abas-ficha-nav {
-  position: sticky;
-  top: 4.4rem;
-  z-index: 18;
-  display: flex;
-  gap: .4rem;
-  overflow-x: auto;
-  margin: 1.1rem 0 1rem;
-  padding: .5rem 0;
-  border-bottom: 1px solid var(--dnd-borda);
-  background: rgb(15 13 21 / .94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  scrollbar-width: none;
+/* ---------- Ficha em sanfonas (seções expansíveis) ---------- */
+.sanfonas-ficha {
+  display: grid;
+  gap: .7rem;
+  margin-top: 1rem;
+  scroll-margin-top: 8.5rem;
 }
-.abas-ficha-nav::-webkit-scrollbar { display: none; }
-.aba-ficha-botao {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  min-height: 2.4rem;
-  padding: .35rem .8rem;
-  border: 1px solid var(--dnd-borda);
-  border-radius: 999px;
-  background: rgb(255 255 255 / .03);
-  color: var(--dnd-texto-suave);
-  font: inherit;
-  font-size: .83rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color .15s, background .15s, color .15s;
-}
-.aba-ficha-botao:hover {
-  border-color: var(--dnd-borda-forte);
-  color: var(--dnd-texto);
-}
-.aba-ficha-botao[aria-selected='true'] {
-  border-color: rgb(232 185 85 / .6);
-  background: linear-gradient(120deg, rgb(232 185 85 / .2), rgb(139 108 240 / .15));
+.sanfonas-controle { display: flex; justify-content: flex-end; }
+.sanfonas-alternar {
+  min-height: 0;
+  padding: .2rem .15rem;
+  border: 0;
+  background: none;
   color: var(--dnd-ouro-claro);
-  box-shadow: 0 0 0 1px rgb(232 185 85 / .16);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgb(232 185 85 / .35);
+  text-underline-offset: .18rem;
+  cursor: pointer;
 }
-.aba-ficha-botao small {
-  color: inherit;
-  opacity: .78;
-  font-size: .71rem;
-  font-weight: 650;
+.sanfonas-alternar:hover { color: var(--dnd-ouro); }
+
+.sanfona-ficha {
+  overflow: hidden;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 14px;
+  background: rgb(255 255 255 / .025);
+  transition: border-color .15s, background .15s;
 }
-.aba-ficha-icone { font-size: .95rem; line-height: 1; }
-.aba-ficha-painel { animation: aba-ficha-surgir .16s ease-out; }
-.aba-ficha-painel[hidden] { display: none; }
-.aba-ficha-painel [id] { scroll-margin-top: 8.5rem; }
-@keyframes aba-ficha-surgir {
-  from { opacity: 0; transform: translateY(3px); }
+.sanfona-ficha.aberta {
+  border-color: rgb(232 185 85 / .38);
+  background: rgb(255 255 255 / .04);
+}
+.sanfona-titulo { margin: 0; }
+.sanfona-cabecalho {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  padding: .8rem .9rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dnd-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sanfona-cabecalho:hover { background: rgb(255 255 255 / .04); }
+.sanfona-icone { flex-shrink: 0; font-size: 1.08rem; line-height: 1; }
+.sanfona-rotulo { display: grid; gap: .1rem; flex: 1; min-width: 0; }
+.sanfona-rotulo strong { color: var(--dnd-texto); font-size: .95rem; font-weight: 750; }
+.sanfona-rotulo small { color: var(--dnd-texto-suave); font-size: .76rem; line-height: 1.3; }
+.sanfona-seta {
+  flex-shrink: 0;
+  width: .52rem;
+  height: .52rem;
+  margin-right: .15rem;
+  border-right: 2px solid var(--dnd-ouro);
+  border-bottom: 2px solid var(--dnd-ouro);
+  transform: rotate(45deg);
+  transition: transform .2s ease;
+}
+.sanfona-cabecalho[aria-expanded='true'] .sanfona-seta { transform: rotate(225deg); }
+.sanfona-conteudo { padding: 0 .9rem .95rem; animation: sanfona-surgir .18s ease-out; }
+.sanfona-conteudo[hidden] { display: none; }
+.sanfona-conteudo [id] { scroll-margin-top: 8.5rem; }
+.sanfona-conteudo > :first-child { margin-top: .15rem; }
+@keyframes sanfona-surgir {
+  from { opacity: 0; transform: translateY(-2px); }
   to { opacity: 1; transform: none; }
 }
-@media (max-width: 68rem) {
-  .abas-ficha-nav { top: 3.7rem; margin-top: .8rem; }
+
+.itens-equipamento { display: grid; gap: 1rem; }
+.itens-equipamento .painel-dnd { margin-bottom: 0; }
+
+/* Edição: a mesma sanfona, reaproveitando o cartão do formulário. */
+.secao-formulario.sanfona-edicao {
+  display: block;
+  padding: 0;
+  overflow: hidden;
 }
+.sanfona-edicao .sanfona-titulo { margin: 0; }
+.sanfona-edicao .sanfona-cabecalho { padding: clamp(.9rem, 3vw, 1.25rem); }
+.sanfona-conteudo-edicao {
+  display: grid;
+  gap: .8rem;
+  padding: 0 clamp(.9rem, 3vw, 1.25rem) clamp(.9rem, 3vw, 1.25rem);
+}
+.sanfona-conteudo-edicao[hidden] { display: none; }
+.sanfona-conteudo-edicao [id] { scroll-margin-top: 8.5rem; }
+
 
 .equipamento-grade {
   display: grid;
@@ -3097,7 +3129,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .mobile-sheet-fundo,
   .dado-rapido,
   .atalhos-sessao-mobile,
-  .abas-ficha-nav,
+  .sanfonas-controle,
   .destaque-notas,
   .painel-vida,
   .formulario-notas,
@@ -3106,7 +3138,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .botao-dnd-secundario,
   .estado-vazio { display: none !important; }
 
-  .aba-ficha-painel[hidden] { display: block !important; }
+  .sanfona-conteudo[hidden] { display: block !important; }
+  .sanfona-conteudo-edicao[hidden] { display: grid !important; }
+  .sanfona-seta { display: none !important; }
+  .sanfona-cabecalho { padding: 0 0 .25rem; background: none !important; }
+  .sanfona-rotulo small { display: none !important; }
 
   .corpo-dnd { display: block; }
   .conteudo-dnd { min-width: 0; }
@@ -3152,6 +3188,8 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .grupo-talentos,
   .equipamento-grupo,
   .equipamento-cartao,
+  .sanfona-ficha,
+  .sanfona-cabecalho,
   .notas-mesa { background: #fff !important; }
 
   .poder-descricao.resumida {

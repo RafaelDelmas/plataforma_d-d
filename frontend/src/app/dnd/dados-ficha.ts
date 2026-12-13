@@ -19,6 +19,8 @@ export type ConteudoFicha = {
   savingThrows: ChaveAtributo[];
   skills: { key: string; value: number }[];
   powers: { name: string; description: string; level: number | null; uses: string }[];
+  /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
+  actions: { name: string; description: string }[];
   /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
   archetypes: string[];
   fightingStyles: string[];
@@ -370,6 +372,7 @@ export function conteudoPadrao(): ConteudoFicha {
     savingThrows: [],
     skills: pericias.map((pericia) => ({ key: pericia.chave, value: 0 })),
     powers: [],
+    actions: [],
     archetypes: [],
     fightingStyles: [],
     advantages: [],
@@ -382,6 +385,22 @@ export function conteudoPadrao(): ConteudoFicha {
 
 function texto(valor: unknown, padrao: string, maximo: number) {
   return typeof valor === 'string' ? valor.slice(0, maximo) : padrao;
+}
+
+/** Lista de ações de NPC/vilão (nome + descrição), com limites e sem entradas vazias. */
+function normalizarAcoes(bruto: unknown) {
+  if (!Array.isArray(bruto)) return [];
+  return bruto
+    .filter((item) => item && typeof item === 'object')
+    .slice(0, 50)
+    .map((item) => {
+      const acao = item as { name?: unknown; description?: unknown };
+      return {
+        name: texto(acao.name, '', 120),
+        description: texto(acao.description, '', 2000),
+      };
+    })
+    .filter((acao) => acao.name.trim().length > 0 || acao.description.trim().length > 0);
 }
 
 /** Lista de textos livres (arquétipos, estilos, vantagens...) sem repetições. */
@@ -495,6 +514,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
         };
       })
       .filter((poder) => poder.name.trim().length > 0 || poder.description.trim().length > 0),
+    actions: normalizarAcoes(parcial.actions),
     archetypes: listaTextos(parcial.archetypes, 20, 120),
     fightingStyles: listaTextos(parcial.fightingStyles, 20, 120),
     advantages: listaTextos(parcial.advantages, 20, 120),

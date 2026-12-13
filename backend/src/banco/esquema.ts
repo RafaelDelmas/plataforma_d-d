@@ -173,6 +173,8 @@ export type ConteudoFicha = {
   savingThrows: ChaveAtributo[];
   skills: { key: string; value: number }[];
   powers: { name: string; description: string; level: number | null; uses: string }[];
+  /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
+  actions: { name: string; description: string }[];
   /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
   archetypes: string[];
   fightingStyles: string[];

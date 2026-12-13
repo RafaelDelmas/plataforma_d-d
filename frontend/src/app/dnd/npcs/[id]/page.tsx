@@ -78,6 +78,9 @@ export default async function PaginaNpc({
             {resumo.identidade && <li className="chip-ficha">{resumo.identidade}</li>}
             <li className="chip-ficha">Nível {resumo.nivel}</li>
             <li className="chip-ficha">{resumo.vida} PV · CA {resumo.ca}</li>
+            {conteudo.actions.length > 0 && (
+              <li className="chip-ficha">{conteudo.actions.length} {conteudo.actions.length === 1 ? 'ação' : 'ações'}</li>
+            )}
           </ul>
         </div>
         <div className="acoes-editor">
@@ -228,6 +231,7 @@ export default async function PaginaNpc({
           caminhoDeVolta="/dnd/npcs"
           acao={salvarNpc}
           rotuloNome="Nome do NPC ou aliado"
+          mostrarAcoes
           camposOcultos={{ npcId: npc.id, kind: npc.kind, nomeAtual: npc.name }}
         />
       </section>

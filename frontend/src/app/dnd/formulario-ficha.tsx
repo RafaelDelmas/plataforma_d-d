@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useState, type ReactNode } from 'react';
 import type { EstadoFicha } from './acoes-ficha';
 import { categoriasItem, iconeCategoriaItem, itemPadrao, type ItemInventario } from './dados-itens';
 import {
@@ -33,6 +33,8 @@ type Props = {
   camposOcultos?: Record<string, string>;
   /** Rótulo do primeiro campo, usado também para fichas de NPC/aliado. */
   rotuloNome?: string;
+  /** Exibe a sanfona de ações (nome + descrição) usada por NPCs e vilões. */
+  mostrarAcoes?: boolean;
 };
 
 type EditorListaTextoProps = {
@@ -93,6 +95,59 @@ function EditorListaTexto({
   );
 }
 
+type SecaoFormularioProps = {
+  id: string;
+  titulo: string;
+  resumo?: string;
+  aberta: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+};
+
+function SecaoFormulario({ id, titulo, resumo, aberta, onToggle, children }: SecaoFormularioProps) {
+  return (
+    <section
+      className={`secao-formulario sanfona-edicao${aberta ? ' aberta' : ''}`}
+      data-sanfona-id={id}
+    >
+      <h3 className="sanfona-titulo">
+        <button
+          type="button"
+          className="sanfona-cabecalho"
+          aria-expanded={aberta}
+          aria-controls={`form-secao-${id}`}
+          onClick={onToggle}
+        >
+          <span className="sanfona-rotulo">
+            <strong>{titulo}</strong>
+            {resumo && <small>{resumo}</small>}
+          </span>
+          <span className="sanfona-seta" aria-hidden="true" />
+        </button>
+      </h3>
+      <div id={`form-secao-${id}`} className="sanfona-conteudo-edicao" hidden={!aberta}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const SECOES_EDICAO = [
+  'identidade',
+  'recursos',
+  'defesas',
+  'atributos',
+  'salvaguardas',
+  'pericias',
+  'poderes',
+  'acoes',
+  'talentos',
+  'idiomas',
+  'inventario',
+  'historia',
+  'anotacoes',
+] as const;
+
 export function FormularioFicha({
   conteudo,
   usuarioId = '',
@@ -101,16 +156,33 @@ export function FormularioFicha({
   acao,
   camposOcultos,
   rotuloNome = 'Nome do personagem',
+  mostrarAcoes = false,
 }: Props) {
   const [ficha, setFicha] = useState<ConteudoFicha>(conteudo);
   const [estado, enviar, pendente] = useActionState<EstadoFicha, FormData>(acao, {
     situacao: 'inicial',
     mensagem: '',
   });
+  const [secoesAbertas, setSecoesAbertas] = useState<string[]>(['identidade']);
 
   const proficiencia = bonusProficiencia(ficha.level);
   const defesasTotais = calcularDefesas(ficha);
   const listaPericias = [...pericias, ...periciasCustom];
+  const poderesComLimite = ficha.powers.filter((poder) => poder.uses.trim().length > 0).length;
+  const acoesRegistradas = ficha.actions.filter((acao) => acao.name.trim() || acao.description.trim()).length;
+  const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
+  const periciasPontuadas = listaPericias.filter((pericia) => valorPericia(ficha, pericia.chave) !== 0).length;
+  const todasSecoesAbertas = SECOES_EDICAO.every((id) => secoesAbertas.includes(id));
+
+  function alternarSecao(id: string) {
+    setSecoesAbertas((atuais) => (
+      atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]
+    ));
+  }
+
+  function alternarTodasSecoes() {
+    setSecoesAbertas(todasSecoesAbertas ? [] : [...SECOES_EDICAO]);
+  }
 
   function atualizar(parcial: Partial<ConteudoFicha>) {
     setFicha((atual) => ({ ...atual, ...parcial }));
@@ -175,6 +247,24 @@ export function FormularioFicha({
       ...atual,
       powers: atual.powers.map((poder, posicao) => (posicao === indice ? { ...poder, ...parcial } : poder)),
     }));
+  }
+
+  function adicionarAcao() {
+    setFicha((atual) => ({
+      ...atual,
+      actions: [...atual.actions, { name: '', description: '' }],
+    }));
+  }
+
+  function atualizarAcao(indice: number, parcial: Partial<ConteudoFicha['actions'][number]>) {
+    setFicha((atual) => ({
+      ...atual,
+      actions: atual.actions.map((acao, posicao) => (posicao === indice ? { ...acao, ...parcial } : acao)),
+    }));
+  }
+
+  function removerAcao(indice: number) {
+    setFicha((atual) => ({ ...atual, actions: atual.actions.filter((_, posicao) => posicao !== indice) }));
   }
 
   type CampoLista = 'archetypes' | 'fightingStyles' | 'advantages';
@@ -246,6 +336,7 @@ export function FormularioFicha({
   const conteudoParaSalvar = {
     ...ficha,
     powers: ficha.powers.filter((poder) => poder.name.trim() || poder.description.trim()),
+    actions: ficha.actions.filter((acao) => acao.name.trim() || acao.description.trim()),
     archetypes: ficha.archetypes.map((item) => item.trim()).filter(Boolean),
     fightingStyles: ficha.fightingStyles.map((item) => item.trim()).filter(Boolean),
     advantages: ficha.advantages.map((item) => item.trim()).filter(Boolean),
@@ -261,8 +352,19 @@ export function FormularioFicha({
       <input type="hidden" name="usuarioId" value={usuarioId} />
       <input type="hidden" name="conteudo" value={JSON.stringify(conteudoParaSalvar)} />
 
-      <section className="secao-formulario" aria-labelledby="titulo-identidade">
-        <h3 id="titulo-identidade">Identidade</h3>
+      <div className="sanfonas-controle">
+        <button type="button" className="sanfonas-alternar" onClick={alternarTodasSecoes}>
+          {todasSecoesAbertas ? 'Recolher tudo' : 'Abrir tudo'}
+        </button>
+      </div>
+
+      <SecaoFormulario
+        id="identidade"
+        titulo="Identidade"
+        resumo={ficha.characterName.trim() || 'Sem nome'}
+        aberta={secoesAbertas.includes('identidade')}
+        onToggle={() => alternarSecao('identidade')}
+      >
         <div className="grade-campos">
           <label className="campo">
             <span>{rotuloNome}</span>
@@ -316,10 +418,15 @@ export function FormularioFicha({
             />
           </label>
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-recursos-edicao">
-        <h3 id="titulo-recursos-edicao">Recursos</h3>
+      <SecaoFormulario
+        id="recursos"
+        titulo="Recursos"
+        resumo={`${ficha.hitPoints.current}/${ficha.hitPoints.maximum} PV · Iniciativa ${formatarBonus(ficha.initiative)}`}
+        aberta={secoesAbertas.includes('recursos')}
+        onToggle={() => alternarSecao('recursos')}
+      >
         <div className="grade-campos">
           <label className="campo">
             <span>Iniciativa</span>
@@ -362,10 +469,15 @@ export function FormularioFicha({
             />
           </label>
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-defesas-edicao">
-        <h3 id="titulo-defesas-edicao">Defesas</h3>
+      <SecaoFormulario
+        id="defesas"
+        titulo="Defesas"
+        resumo={`CA ${defesasTotais.ac}`}
+        aberta={secoesAbertas.includes('defesas')}
+        onToggle={() => alternarSecao('defesas')}
+      >
         <p className="descricao-secao">
           Total = base + melhor modificador do par de atributos + ⌊nível/2⌋ + bônus extra da defesa.
         </p>
@@ -397,10 +509,15 @@ export function FormularioFicha({
             </label>
           ))}
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-atributos-edicao">
-        <h3 id="titulo-atributos-edicao">Atributos</h3>
+      <SecaoFormulario
+        id="atributos"
+        titulo="Atributos"
+        resumo={atributos.map((atributo) => `${atributo.sigla} ${ficha.attributes[atributo.chave]}`).join(' · ')}
+        aberta={secoesAbertas.includes('atributos')}
+        onToggle={() => alternarSecao('atributos')}
+      >
         <div className="grade-edicao-atributos">
           {atributos.map((atributo) => (
             <label key={atributo.chave} className="campo campo-atributo">
@@ -418,10 +535,15 @@ export function FormularioFicha({
             </label>
           ))}
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-salvaguardas-edicao">
-        <h3 id="titulo-salvaguardas-edicao">Testes de resistência</h3>
+      <SecaoFormulario
+        id="salvaguardas"
+        titulo="Testes de resistência"
+        resumo={`${ficha.savingThrows.length} ${ficha.savingThrows.length === 1 ? 'proficiência' : 'proficiências'}`}
+        aberta={secoesAbertas.includes('salvaguardas')}
+        onToggle={() => alternarSecao('salvaguardas')}
+      >
         <div className="lista-edicao">
           {atributos.map((atributo) => {
             const proficiente = ficha.savingThrows.includes(atributo.chave);
@@ -440,10 +562,15 @@ export function FormularioFicha({
             );
           })}
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-pericias-edicao">
-        <h3 id="titulo-pericias-edicao">Perícias</h3>
+      <SecaoFormulario
+        id="pericias"
+        titulo="Perícias"
+        resumo={`${periciasPontuadas} pontuadas`}
+        aberta={secoesAbertas.includes('pericias')}
+        onToggle={() => alternarSecao('pericias')}
+      >
         <div className="lista-edicao">
           {listaPericias.map((pericia) => (
             <label key={pericia.chave} className="linha-edicao">
@@ -461,10 +588,15 @@ export function FormularioFicha({
             </label>
           ))}
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-poderes-edicao">
-        <h3 id="titulo-poderes-edicao">Magias, habilidades e poderes</h3>
+      <SecaoFormulario
+        id="poderes"
+        titulo="Magias, habilidades e poderes"
+        resumo={`${ficha.powers.length} ${ficha.powers.length === 1 ? 'registro' : 'registros'} · ${poderesComLimite} com limite`}
+        aberta={secoesAbertas.includes('poderes')}
+        onToggle={() => alternarSecao('poderes')}
+      >
         <p className="descricao-secao">
           Adicione quantas quiser. O nome é o único campo obrigatório; o nível é opcional.
         </p>
@@ -536,10 +668,70 @@ export function FormularioFicha({
         <button type="button" className="botao-dnd-secundario adicionar-poder" onClick={adicionarPoder}>
           + Adicionar magia/poder
         </button>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-talentos-edicao">
-        <h3 id="titulo-talentos-edicao">Arquétipos, estilos de luta e vantagens</h3>
+      {mostrarAcoes && (
+        <SecaoFormulario
+          id="acoes"
+          titulo="Ações"
+          resumo={`${acoesRegistradas} ${acoesRegistradas === 1 ? 'ação' : 'ações'}`}
+          aberta={secoesAbertas.includes('acoes')}
+          onToggle={() => alternarSecao('acoes')}
+        >
+          <p className="descricao-secao">
+            Ataques, reações, ações lendárias e outras jogadas do NPC/vilão. Informe nome e descrição.
+          </p>
+          {ficha.actions.length === 0 ? (
+            <p className="texto-vazio-edicao">Nenhuma ação adicionada ainda.</p>
+          ) : (
+            <div className="lista-poderes-edicao">
+              {ficha.actions.map((acao, indice) => (
+                <div className="cartao-poder-edicao" key={indice}>
+                  <label className="campo">
+                    <span>Nome da ação</span>
+                    <input
+                      value={acao.name}
+                      maxLength={120}
+                      placeholder="Ex.: Golpe sombrio"
+                      onChange={(evento) => atualizarAcao(indice, { name: evento.target.value })}
+                    />
+                  </label>
+                  <label className="campo">
+                    <span>Descrição</span>
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      value={acao.description}
+                      placeholder="Efeito, alcance, dano, teste de resistência…"
+                      onChange={(evento) => atualizarAcao(indice, { description: evento.target.value })}
+                    />
+                  </label>
+                  <div className="acoes-poder">
+                    <button
+                      type="button"
+                      className="botao-dnd-secundario perigo remover-poder"
+                      onClick={() => removerAcao(indice)}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <button type="button" className="botao-dnd-secundario adicionar-poder" onClick={adicionarAcao}>
+            + Adicionar ação
+          </button>
+        </SecaoFormulario>
+      )}
+
+      <SecaoFormulario
+        id="talentos"
+        titulo="Arquétipos, estilos de luta e vantagens"
+        resumo={`${ficha.archetypes.length} arquétipos · ${ficha.fightingStyles.length} estilos · ${ficha.advantages.length} vantagens`}
+        aberta={secoesAbertas.includes('talentos')}
+        onToggle={() => alternarSecao('talentos')}
+      >
         <p className="descricao-secao">
           Registre até 20 itens em cada lista. Campos em branco não são salvos.
         </p>
@@ -572,10 +764,15 @@ export function FormularioFicha({
             aoRemover={(indice) => removerDaLista('advantages', indice)}
           />
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-idiomas-edicao">
-        <h3 id="titulo-idiomas-edicao">Idiomas</h3>
+      <SecaoFormulario
+        id="idiomas"
+        titulo="Idiomas"
+        resumo={`${ficha.languages.length} ${ficha.languages.length === 1 ? 'idioma' : 'idiomas'}`}
+        aberta={secoesAbertas.includes('idiomas')}
+        onToggle={() => alternarSecao('idiomas')}
+      >
         <p className="descricao-secao">Até 20 idiomas. Campos em branco não são salvos.</p>
         {ficha.languages.length > 0 && (
           <div className="lista-idiomas-edicao">
@@ -608,10 +805,15 @@ export function FormularioFicha({
         >
           + Adicionar idioma
         </button>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-inventario-edicao">
-        <h3 id="titulo-inventario-edicao">Itens e equipamento</h3>
+      <SecaoFormulario
+        id="inventario"
+        titulo="Itens e equipamento"
+        resumo={`${ficha.inventory.length} ${ficha.inventory.length === 1 ? 'item' : 'itens'} · ${itensEquipados} equipados`}
+        aberta={secoesAbertas.includes('inventario')}
+        onToggle={() => alternarSecao('inventario')}
+      >
         <p className="descricao-secao">
           Armas, armaduras, escudos, poções, moedas e itens quaisquer. Durante a sessão, o inventário
           também pode ser alterado direto na ficha, sem aprovação.
@@ -754,10 +956,15 @@ export function FormularioFicha({
             + Adicionar item
           </button>
         </div>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-historia-edicao">
-        <h3 id="titulo-historia-edicao">História do personagem</h3>
+      <SecaoFormulario
+        id="historia"
+        titulo="História do personagem"
+        resumo={ficha.history.trim() ? 'Registrada' : 'Não registrada'}
+        aberta={secoesAbertas.includes('historia')}
+        onToggle={() => alternarSecao('historia')}
+      >
         <label className="campo">
           <span>História, origem e objetivos</span>
           <textarea
@@ -768,10 +975,15 @@ export function FormularioFicha({
             onChange={(evento) => atualizar({ history: evento.target.value })}
           />
         </label>
-      </section>
+      </SecaoFormulario>
 
-      <section className="secao-formulario" aria-labelledby="titulo-observacoes-edicao">
-        <h3 id="titulo-observacoes-edicao">Condições e observações</h3>
+      <SecaoFormulario
+        id="anotacoes"
+        titulo="Condições e observações"
+        resumo={ficha.notes.trim() ? 'Preenchidas' : 'Vazias'}
+        aberta={secoesAbertas.includes('anotacoes')}
+        onToggle={() => alternarSecao('anotacoes')}
+      >
         <label className="campo">
           <span>Condições, equipamento e notas</span>
           <textarea
@@ -782,7 +994,7 @@ export function FormularioFicha({
             onChange={(evento) => atualizar({ notes: evento.target.value })}
           />
         </label>
-      </section>
+      </SecaoFormulario>
 
       <div className="acoes-formulario">
         <button type="submit" className="botao-dnd" disabled={pendente}>

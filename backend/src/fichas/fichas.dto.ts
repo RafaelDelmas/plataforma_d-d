@@ -42,6 +42,11 @@ export class PoderDto {
   @IsOptional() @IsString() @MaxLength(120) uses?: string;
 }
 
+export class AcaoDto {
+  @IsString() @MaxLength(120) name!: string;
+  @IsString() @MaxLength(2000) description!: string;
+}
+
 export class ItemInventarioDto {
   @IsOptional() @IsUUID() id?: string;
   @IsString() @MaxLength(120) name!: string;
@@ -78,6 +83,9 @@ export class ConteudoFichaDto {
 
   @IsArray() @ArrayMaxSize(200)
   @ValidateNested({ each: true }) @Type(() => PoderDto) powers!: PoderDto[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(50)
+  @ValidateNested({ each: true }) @Type(() => AcaoDto) actions?: AcaoDto[];
 
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
   archetypes?: string[];
