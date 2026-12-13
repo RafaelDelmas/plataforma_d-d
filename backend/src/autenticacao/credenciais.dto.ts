@@ -28,7 +28,7 @@ export class CriarUsuarioDto {
   email!: string;
 
   @IsString()
-  @Length(15, 128)
+  @Length(6, 128)
   password!: string;
 }
 
