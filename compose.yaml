@@ -41,7 +41,7 @@ services:
       SOCKET_IO_ORIGENS: ${SOCKET_IO_ORIGENS-http://localhost:3000,http://127.0.0.1:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@familiar.com}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Familiar2026!@#}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Familiar2026Senha}
     volumes:
       - arquivos_data:/app/public
     ports:
