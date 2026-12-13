@@ -2,7 +2,20 @@ import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { fileURLToPath } from 'node:url';
+import { criarConexaoBanco } from './banco/cliente.js';
 import { ModuloAplicacao } from './aplicacao.module.js';
+
+// Aplica as migrações pendentes do Drizzle e garante o primeiro administrador.
+const { banco, poolConexoes } = criarConexaoBanco();
+await migrate(banco, {
+  migrationsFolder: fileURLToPath(new URL('../drizzle/', import.meta.url)),
+});
+await poolConexoes.end();
+
+// Garante o primeiro administrador (usa conexão própria).
+await (await import('./autenticacao/inicializar-admin.js'));
 
 const aplicacao = await NestFactory.create<NestExpressApplication>(ModuloAplicacao);
 aplicacao.setGlobalPrefix('api');
