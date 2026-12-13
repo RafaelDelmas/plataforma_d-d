@@ -14,8 +14,14 @@ await migrate(banco, {
 });
 await poolConexoes.end();
 
-// Garante o primeiro administrador (usa conexão própria).
-await (await import('./autenticacao/inicializar-admin.js'));
+// Garante o primeiro administrador, se as credenciais estiverem definidas.
+// Se não houver, apenas avisa e sobe a API normalmente (admin pode ser criado depois).
+try {
+  await (await import('./autenticacao/inicializar-admin.js'));
+} catch (erro) {
+  console.warn('Aviso: não foi possível criar o primeiro administrador automaticamente.');
+  console.warn('Defina ADMIN_EMAIL e ADMIN_PASSWORD no ambiente para habilitar.');
+}
 
 const aplicacao = await NestFactory.create<NestExpressApplication>(ModuloAplicacao);
 aplicacao.setGlobalPrefix('api');
