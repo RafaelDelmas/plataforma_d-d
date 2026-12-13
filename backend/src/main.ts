@@ -16,11 +16,16 @@ await poolConexoes.end();
 
 // Garante o primeiro administrador, se as credenciais estiverem definidas.
 // Se não houver, apenas avisa e sobe a API normalmente (admin pode ser criado depois).
+console.log('[BOOT] ADMIN_EMAIL definido:', !!process.env.ADMIN_EMAIL);
+console.log('[BOOT] ADMIN_PASSWORD definido:', !!process.env.ADMIN_PASSWORD);
+console.log('[BOOT] JWT_SECRET definido:', !!process.env.JWT_SECRET);
 try {
   await (await import('./autenticacao/inicializar-admin.js'));
+  console.log('[BOOT] Verificação de administrador concluída.');
 } catch (erro) {
-  console.warn('Aviso: não foi possível criar o primeiro administrador automaticamente.');
-  console.warn('Defina ADMIN_EMAIL e ADMIN_PASSWORD no ambiente para habilitar.');
+  console.warn('[BOOT] Aviso: não foi possível criar o primeiro administrador automaticamente.');
+  console.warn('[BOOT] Erro:', erro instanceof Error ? erro.message : String(erro));
+  console.warn('[BOOT] Defina ADMIN_EMAIL e ADMIN_PASSWORD no ambiente para habilitar.');
 }
 
 const aplicacao = await NestFactory.create<NestExpressApplication>(ModuloAplicacao);

@@ -34,10 +34,20 @@ export class ServicoAutenticacao {
 
   async entrar(dados: LoginDto) {
     const { banco } = this.servicoBanco;
+    console.log('[LOGIN] Tentativa de login para email:', dados.email);
     const [conta] = await banco.select({ ...camposPublicosUsuario, hashSenha: usuarios.hashSenha })
       .from(usuarios).where(eq(usuarios.email, dados.email)).limit(1);
-    const senhaValida = await verificarSenha(dados.password, conta?.hashSenha);
-    if (!conta || !senhaValida) throw new UnauthorizedException('E-mail ou senha inválidos.');
+    if (!conta) {
+      console.log('[LOGIN] Usuário não encontrado para email:', dados.email);
+      throw new UnauthorizedException('E-mail ou senha inválidos.');
+    }
+    console.log('[LOGIN] Usuário encontrado:', conta.email, 'perfil:', conta.role, 'mestre:', conta.isMaster);
+    const senhaValida = await verificarSenha(dados.password, conta.hashSenha);
+    console.log('[LOGIN] Senha válida:', senhaValida);
+    if (!senhaValida) {
+      console.log('[LOGIN] Senha inválida para email:', dados.email);
+      throw new UnauthorizedException('E-mail ou senha inválidos.');
+    }
 
     const idSessao = randomUUID();
     const emitidoEm = Math.floor(Date.now() / 1000);
