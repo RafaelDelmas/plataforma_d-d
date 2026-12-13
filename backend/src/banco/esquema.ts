@@ -135,6 +135,8 @@ export type ConteudoFicha = {
   race: string;
   characterClass: string;
   background: string;
+  /** Tendência do personagem (chave fixa em `tendencias`); vazio quando não definida. */
+  alignment: string;
   level: number;
   attributes: Record<ChaveAtributo, number>;
   hitPoints: { current: number; maximum: number };

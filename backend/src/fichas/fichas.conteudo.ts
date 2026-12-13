@@ -5,6 +5,21 @@ export const chavesAtributos: ChaveAtributo[] = [
   'strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma',
 ];
 
+/** Tendências de D&D: a chave fica em inglês no JSON, o rótulo é exibido na ficha. */
+export const tendencias = [
+  { chave: 'lawful-good', rotulo: 'Leal e Bom' },
+  { chave: 'neutral-good', rotulo: 'Neutro e Bom' },
+  { chave: 'chaotic-good', rotulo: 'Caótico e Bom' },
+  { chave: 'lawful-neutral', rotulo: 'Leal e Neutro' },
+  { chave: 'neutral', rotulo: 'Neutro' },
+  { chave: 'chaotic-neutral', rotulo: 'Caótico e Neutro' },
+  { chave: 'lawful-evil', rotulo: 'Leal e Mau' },
+  { chave: 'neutral-evil', rotulo: 'Neutro e Mau' },
+  { chave: 'chaotic-evil', rotulo: 'Caótico e Mau' },
+] as const;
+
+const tendenciasValidas = new Set<string>(tendencias.map((tendencia) => tendencia.chave));
+
 export const chavesPericias = [
   'acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'stealth',
   'history', 'intimidation', 'investigation', 'medicine', 'nature', 'perception',
@@ -51,6 +66,7 @@ export function conteudoPadrao(): ConteudoFicha {
     race: '',
     characterClass: '',
     background: '',
+    alignment: '',
     level: 1,
     attributes: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     hitPoints: { current: 0, maximum: 0 },
@@ -157,6 +173,9 @@ export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []):
     race: texto(parcial.race, base.race, 60),
     characterClass: texto(parcial.characterClass, base.characterClass, 60),
     background: texto(parcial.background, base.background, 60),
+    alignment: typeof parcial.alignment === 'string' && tendenciasValidas.has(parcial.alignment)
+      ? parcial.alignment
+      : base.alignment,
     level: nivel,
     attributes: atributosNormalizados,
     hitPoints: {

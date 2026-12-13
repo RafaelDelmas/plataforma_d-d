@@ -20,6 +20,7 @@ import {
   parDefesa,
   pericias,
   porcentagemVida,
+  rotuloTendencia,
   siglaAtributo,
   valorPericia,
   type Condicao,
@@ -87,7 +88,7 @@ export default async function PaginaMinhaFicha() {
   }
 
   const nomePersonagem = ficha.characterName.trim() || 'Personagem sem nome';
-  const meta = [ficha.race, ficha.characterClass, ficha.background]
+  const meta = [ficha.race, ficha.characterClass, ficha.background, rotuloTendencia(ficha.alignment)]
     .map((parte) => parte.trim())
     .filter(Boolean)
     .join(' · ');

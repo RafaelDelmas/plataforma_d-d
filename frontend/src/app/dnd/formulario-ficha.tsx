@@ -15,6 +15,7 @@ import {
   paraInteiro,
   pericias,
   siglaAtributo,
+  tendencias,
   valorPericia,
   type ChaveAtributo,
   type ChaveDefesa,
@@ -207,6 +208,18 @@ export function FormularioFicha({
               maxLength={60}
               onChange={(evento) => atualizar({ background: evento.target.value })}
             />
+          </label>
+          <label className="campo">
+            <span>Tendência</span>
+            <select
+              value={ficha.alignment}
+              onChange={(evento) => atualizar({ alignment: evento.target.value })}
+            >
+              <option value="">Não definida</option>
+              {tendencias.map((tendencia) => (
+                <option key={tendencia.chave} value={tendencia.chave}>{tendencia.rotulo}</option>
+              ))}
+            </select>
           </label>
           <label className="campo">
             <span>Nível</span>

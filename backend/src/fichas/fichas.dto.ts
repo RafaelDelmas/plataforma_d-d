@@ -59,6 +59,7 @@ export class ConteudoFichaDto {
   @IsString() @MaxLength(60) race!: string;
   @IsString() @MaxLength(60) characterClass!: string;
   @IsString() @MaxLength(60) background!: string;
+  @IsOptional() @IsString() @MaxLength(40) alignment?: string;
 
   @IsInt() @Min(1) @Max(20) level!: number;
 

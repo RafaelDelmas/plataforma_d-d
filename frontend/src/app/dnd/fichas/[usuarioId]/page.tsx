@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { aprovarFicha, rejeitarFicha, salvarFicha } from '../../acoes-ficha';
-import { atributos, calcularDefesas, normalizarConteudo, type FichaDeUsuario } from '../../dados-ficha';
+import { atributos, calcularDefesas, normalizarConteudo, rotuloTendencia, type FichaDeUsuario } from '../../dados-ficha';
 import type { ItemCatalogoAventura } from '../../dados-itens';
 import { carregarPericiasCustom } from '../../carregar-pericias';
 import { FormularioFicha } from '../../formulario-ficha';
@@ -96,6 +96,7 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
           <div className="notas-destaque">
             <strong>{pendente.characterName.trim() || 'Personagem sem nome'}</strong>
             {' · '}{pendente.race} {pendente.characterClass} · Nível {pendente.level}
+            {rotuloTendencia(pendente.alignment) && <>{' · '}{rotuloTendencia(pendente.alignment)}</>}
             <br />
             PV {pendente.hitPoints.current}/{pendente.hitPoints.maximum} · CA {calcularDefesas(pendente).ac} ·
             Deslocamento {pendente.speed}

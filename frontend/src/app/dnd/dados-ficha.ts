@@ -7,6 +7,8 @@ export type ConteudoFicha = {
   race: string;
   characterClass: string;
   background: string;
+  /** Chave de `tendencias`; string vazia quando não definida. */
+  alignment: string;
   level: number;
   attributes: Record<ChaveAtributo, number>;
   hitPoints: { current: number; maximum: number };
@@ -219,6 +221,23 @@ export const atributos: { chave: ChaveAtributo; sigla: string; nome: string }[] 
 
 export type Pericia = { chave: string; nome: string; atributo: ChaveAtributo };
 
+/** Tendências de D&D: a chave fica em inglês no JSON, o rótulo é exibido na ficha. */
+export const tendencias = [
+  { chave: 'lawful-good', rotulo: 'Leal e Bom' },
+  { chave: 'neutral-good', rotulo: 'Neutro e Bom' },
+  { chave: 'chaotic-good', rotulo: 'Caótico e Bom' },
+  { chave: 'lawful-neutral', rotulo: 'Leal e Neutro' },
+  { chave: 'neutral', rotulo: 'Neutro' },
+  { chave: 'chaotic-neutral', rotulo: 'Caótico e Neutro' },
+  { chave: 'lawful-evil', rotulo: 'Leal e Mau' },
+  { chave: 'neutral-evil', rotulo: 'Neutro e Mau' },
+  { chave: 'chaotic-evil', rotulo: 'Caótico e Mau' },
+] as const;
+
+export function rotuloTendencia(chave: string) {
+  return tendencias.find((tendencia) => tendencia.chave === chave)?.rotulo ?? '';
+}
+
 export const pericias: Pericia[] = [
   { chave: 'acrobatics', nome: 'Acrobacia', atributo: 'dexterity' },
   { chave: 'animalHandling', nome: 'Cuidado com Animais', atributo: 'wisdom' },
@@ -319,6 +338,7 @@ export function conteudoPadrao(): ConteudoFicha {
     race: '',
     characterClass: '',
     background: '',
+    alignment: '',
     level: 1,
     attributes: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     hitPoints: { current: 0, maximum: 0 },
@@ -394,6 +414,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
     race: texto(parcial.race, base.race, 60),
     characterClass: texto(parcial.characterClass, base.characterClass, 60),
     background: texto(parcial.background, base.background, 60),
+    alignment: tendencias.some((tendencia) => tendencia.chave === parcial.alignment) ? parcial.alignment! : base.alignment,
     level: nivel,
     attributes: atributosNormalizados,
     hitPoints: {
