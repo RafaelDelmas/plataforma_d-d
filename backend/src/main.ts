@@ -8,11 +8,27 @@ import { criarConexaoBanco } from './banco/cliente.js';
 import { ModuloAplicacao } from './aplicacao.module.js';
 
 // Aplica as migrações pendentes do Drizzle e garante o primeiro administrador.
-const { banco, poolConexoes } = criarConexaoBanco();
-await migrate(banco, {
-  migrationsFolder: fileURLToPath(new URL('../drizzle/', import.meta.url)),
-});
-await poolConexoes.end();
+// Com o Postgres recém-criado, a primeira conexão pode falhar; tenta algumas vezes.
+async function aplicarMigracoes(tentativas = 10) {
+  for (let tentativa = 1; ; tentativa += 1) {
+    const { banco, poolConexoes } = criarConexaoBanco();
+    try {
+      await migrate(banco, {
+        migrationsFolder: fileURLToPath(new URL('../drizzle/', import.meta.url)),
+      });
+      console.log('[BOOT] Migrações do Drizzle aplicadas.');
+      return;
+    } catch (erro) {
+      if (tentativa >= tentativas) throw erro;
+      console.warn(`[BOOT] Banco indisponível para migrar (tentativa ${tentativa}/${tentativas}), repetindo...`);
+      await new Promise((resolver) => setTimeout(resolver, 3000));
+    } finally {
+      await poolConexoes.end();
+    }
+  }
+}
+
+await aplicarMigracoes();
 
 // Garante o primeiro administrador, se as credenciais estiverem definidas.
 // Se não houver, apenas avisa e sobe a API normalmente (admin pode ser criado depois).

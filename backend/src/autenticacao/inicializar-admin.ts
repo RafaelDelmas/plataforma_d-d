@@ -27,7 +27,7 @@ try {
     const errosValidacao = await validate(dados);
     if (errosValidacao.length) {
       console.log('[ADMIN-BOOT] Erros de validação:', JSON.stringify(errosValidacao.map(e => ({ campo: e.property, restricoes: e.constraints }))));
-      throw new Error('Configure ADMIN_EMAIL e ADMIN_PASSWORD (15 a 128 caracteres) para criar o primeiro administrador.');
+      throw new Error('Configure ADMIN_EMAIL e ADMIN_PASSWORD (6 a 128 caracteres) para criar o primeiro administrador.');
     }
     console.log('[ADMIN-BOOT] Criando administrador com email:', dados.email);
     const [adminCriado] = await transacao.insert(usuarios).values({

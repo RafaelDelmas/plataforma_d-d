@@ -16,7 +16,7 @@ Este guia vale para o repositório inteiro. O [README](README.md) é o ponto de 
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `compose.yaml` | Rede, portas, PostgreSQL, job `migrate`, backend e frontend. |
+| `compose.yaml` | Rede, portas, PostgreSQL, backend e frontend (o backend aplica migrações e cria o admin no boot). |
 | `backend/src/main.ts` e `aplicacao.module.ts` | Entrada NestJS, prefixo global `/api`, validação de DTOs e módulos ativos. |
 | `backend/src/saude.controller.ts` | Endpoint público de saúde. Consulta `SELECT 1` no PostgreSQL. |
 | `backend/src/autenticacao/` | DTOs, hash de senha, JWT, guarda global de sessão, administração de contas e criação do primeiro admin. |
@@ -48,20 +48,20 @@ if (-not (Test-Path -LiteralPath '.env')) {
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Preencha no `.env` da raiz o `JWT_SECRET` gerado, `ADMIN_EMAIL` e `ADMIN_PASSWORD` (15–128 caracteres). Não reutilize a senha do PostgreSQL para a conta administrativa. Em um `.env` do Compose, use aspas simples se a senha contiver `$`. Com o arquivo preenchido, suba a stack com os comandos abaixo.
+Preencha no `.env` da raiz o `JWT_SECRET` gerado, `ADMIN_EMAIL` e `ADMIN_PASSWORD` (6–128 caracteres). Não reutilize a senha do PostgreSQL para a conta administrativa. Em um `.env` do Compose, use aspas simples se a senha contiver `$`. Com o arquivo preenchido, suba a stack com os comandos abaixo.
 
 ```powershell
 docker compose up -d --build
 docker compose ps -a
-docker compose logs --tail=100 migrate backend
+docker compose logs --tail=100 backend
 ```
 
 - No host, os endereços padrão são `http://localhost:3000/login`, `http://localhost:3000/admin`, `http://localhost:3000/dnd` e `http://localhost:3001/api/health`. O PostgreSQL está disponível em `127.0.0.1:5432`.
-- No Compose, `FRONTEND_PORT`, `BACKEND_PORT` e `POSTGRES_PORT` alteram **as portas publicadas no host**, não as internas. O Next.js usa `http://backend:3001/api` para falar com o NestJS. O backend e o job `migrate` usam `PGHOST=postgres`, `PGPORT=5432` e as credenciais `PG*` vindas da configuração do Compose. Dentro de um container, `localhost` aponta para o próprio container.
-- O Compose fixa o nome `next-nest-boilerplate`. Duas cópias do repositório não ficam isoladas apenas por estarem em pastas diferentes. Para rodá-las simultaneamente, dê a cada cópia um `COMPOSE_PROJECT_NAME` distinto (ou use `docker compose -p nome_unico` em todos os comandos dela) e configure portas de host diferentes. Isso isola containers, rede, volume e a imagem usada pelo job.
-- O Compose espera o `postgres` ficar saudável para rodar `migrate`. O `backend` só começa quando `migrate` termina com código `0`, e o `frontend` espera o `backend` ficar saudável. `migrate` é um job de execução única que roda `dist/banco/migrar.js` e depois `dist/autenticacao/inicializar-admin.js`, usando a mesma imagem construída pelo serviço `backend`.
-- `ADMIN_EMAIL` e `ADMIN_PASSWORD` vão ao job de inicialização. `JWT_SECRET` vai ao backend da API, não ao frontend. Se o job falhar, leia primeiro seus logs. Se o job concluiu e a API não sobe, confira os logs do backend, inclusive a configuração de `JWT_SECRET`.
-- A API de saúde testa conectividade com o banco, não garante que o esquema esteja atualizado. `npm run dev` e o job `migrate` cuidam disso. Ao iniciar manualmente com `npm run start`, aplique as migrações antes, mesmo se a rota de saúde responder `200`.
+- No Compose, `FRONTEND_PORT`, `BACKEND_PORT` e `POSTGRES_PORT` alteram **as portas publicadas no host**, não as internas. O Next.js usa `http://backend:3001/api` para falar com o NestJS. O backend usa `PGHOST=postgres`, `PGPORT=5432` e as credenciais `PG*` vindas da configuração do Compose. Dentro de um container, `localhost` aponta para o próprio container.
+- O Compose fixa o nome `next-nest-boilerplate`. Duas cópias do repositório não ficam isoladas apenas por estarem em pastas diferentes. Para rodá-las simultaneamente, dê a cada cópia um `COMPOSE_PROJECT_NAME` distinto (ou use `docker compose -p nome_unico` em todos os comandos dela) e configure portas de host diferentes. Isso isola containers, rede e volume.
+- O Compose espera o `postgres` ficar saudável para subir o `backend`, e o `frontend` espera o `backend` ficar saudável. **Não existe job `migrate`**: `dist/main.js` aplica as migrações pendentes do Drizzle e chama o bootstrap do administrador antes de abrir o Nest. Se o banco ainda não estiver aceitando conexões, o boot tenta de novo algumas vezes antes de falhar.
+- `ADMIN_EMAIL` e `ADMIN_PASSWORD` vão ao backend (usados no bootstrap e na autocura do primeiro login). `JWT_SECRET` vai ao backend da API, não ao frontend. Se o admin não for criado no boot, leia os logs `[BOOT]`/`[ADMIN-BOOT]`; o primeiro login com as mesmas credenciais do ambiente ainda cria o administrador se o banco estiver sem nenhuma conta.
+- A API de saúde testa conectividade com o banco, não garante que o esquema esteja atualizado. `npm run dev` e o boot do backend cuidam das migrações. Ao iniciar manualmente com `npm run start` a partir de um build novo, as migrações também rodam no boot.
 - Use `docker compose stop` para parar os serviços. `docker compose down` remove os containers, mas preserva os volumes `postgres_data` e `arquivos_data`. `docker compose down -v` apaga os volumes e não deve ser usado para corrigir credenciais ou migrações sem intenção explícita de perder os dados. Alterar `POSTGRES_*` no `.env` não recria usuários de um volume já inicializado.
 
 ## Desenvolvimento local com hot reload
@@ -113,7 +113,7 @@ Com a configuração padrão, não é necessário copiar `.env` para os aplicati
 
 ### Aplicar
 
-Em desenvolvimento local, iniciar ou reiniciar `npm run dev` aplica as pendências automaticamente. Para aplicar manualmente sem iniciar o watch, configure a conexão explicitamente e rode em `backend/`.
+Em desenvolvimento local, iniciar ou reiniciar `npm run dev` aplica as pendências automaticamente. No Compose/Coolify, o próprio backend aplica as pendências no boot (`dist/main.js`). Para aplicar manualmente sem iniciar o servidor, configure a conexão explicitamente e rode em `backend/`.
 
 ```powershell
 npm.cmd run build
@@ -125,25 +125,26 @@ npm.cmd run auth:bootstrap
 ```powershell
 # Se executando pelo Compose, rode na raiz
 docker compose up -d --build
-docker compose logs --tail=100 migrate
+docker compose logs --tail=100 backend
 ```
 
-Para rodar **apenas o job** em um ambiente Compose já configurado, construa a imagem do backend para incluir o SQL recente. `migrate` declara `build: ./backend`, a mesma seção do serviço `backend`, e não define `pull_policy`.
+Para **refazer só o backend** em um ambiente Compose já configurado, reconstrua a imagem para incluir o SQL recente. Não há mais job separado de migração.
 
 ```powershell
 # Raiz do projeto
 docker compose up -d --wait postgres
 docker compose build backend
-docker compose run --rm migrate
+docker compose up -d backend frontend
 ```
 
 ### Detalhes da execução
 
 - O comando `db:migrate` chama `dist/banco/migrar.js`, não `drizzle-kit migrate`. A imagem de runtime remove dependências de desenvolvimento, mas copia a pasta `drizzle/`. O script encontra essa pasta relativamente a `import.meta.url` e encerra o pool em `finally`.
-- O Compose referencia os executáveis compilados diretamente, sem usar os scripts npm. Se mover ou renomear o migrador ou o bootstrap, atualize tanto `backend/package.json` quanto `compose.yaml`. Se mover o esquema, atualize `backend/drizzle.config.ts`.
+- `dist/main.js` chama `migrate` **antes** de abrir o Nest, com até 10 tentativas e 3 segundos entre elas quando o Postgres ainda não responde. As variáveis `ADMIN_EMAIL`/`ADMIN_PASSWORD` continuam no backend e alimentam o bootstrap.
 - O migrador atual registra aplicações em `drizzle.__drizzle_migrations` e usa o marcador temporal da última migração registrada para encontrar as pendentes. Editar um SQL antigo não o faz reaplicar. As migrações pendentes rodam em transação, então instruções como `CREATE INDEX CONCURRENTLY` não cabem nesse fluxo sem um procedimento separado.
 - O histórico existente inclui `0002_remove_demo_tasks`. Ao atualizar um banco antigo que ainda tenha `public.tasks`, essa migração elimina a tabela e suas linhas. Ela não apaga `users` nem `sessions`. Não reintroduza o esquema de tarefas só porque ele aparece em migrações antigas.
 - `auth:bootstrap` é uma etapa separada do DDL. Usa uma trava transacional do PostgreSQL e cria um administrador apenas se ainda não houver nenhum. Não promove usuário comum caso haja conflito de e-mail, nem troca a senha de um administrador existente quando os valores do `.env` mudam. Depois da primeira criação, `ADMIN_PASSWORD` pode ser removido da configuração do bootstrap.
+- **Autocura no login**: se o banco não tem nenhuma conta e alguém faz login com exatamente `ADMIN_EMAIL`/`ADMIN_PASSWORD` do ambiente, `ServicoAutenticacao` cria o administrador na hora. Isso cobre o Coolify quando o bootstrap de boot não rodou (por exemplo, container antigo em cache ou banco recriado sem reiniciar o backend). O log `[LOGIN] Primeiro administrador criado...` confirma; nunca registre a senha em log.
 - Antes de aplicar, confirme a instância e o banco de destino sem imprimir credenciais. Não apague volumes ou registros do histórico como tentativa de fazer uma migração reaplicar.
 
 ## Autenticação e contratos HTTP
@@ -151,7 +152,7 @@ docker compose run --rm migrate
 | Método e rota | Acesso | Comportamento |
 | --- | --- | --- |
 | `GET /api/health` | Público | `200` se o banco responde, `503` se está indisponível. O Compose usa essa rota. |
-| `POST /api/auth/login` | Público, limitado | Recebe `email` e `password`. Retorna `accessToken` e `expiresIn`. |
+| `POST /api/auth/login` | Público, limitado | Recebe `email` e `password`. Retorna `accessToken` e `expiresIn`. Se o banco estiver sem nenhuma conta e as credenciais coincidirem com `ADMIN_EMAIL`/`ADMIN_PASSWORD`, cria o primeiro administrador nesse momento. |
 | `GET /api/auth/me` | Sessão válida | Retorna `id`, `name`, `email` e `role`. |
 | `POST /api/auth/logout` | Sessão válida | Revoga a sessão atual e retorna `204` sem corpo. |
 | `GET /api/admin/users` | Admin | Lista contas sem dados de senha e com `isMaster`. |
@@ -326,7 +327,7 @@ docker compose run --rm migrate
 - **Defesas (CA, Fortitude, Reflexos, Vontade)**: a plataforma é multi-sistemas (D&D 4e e 5e), então a ficha guarda em `defenseExtras` (`{ base, ac, fortitude, reflex, will }`, cada valor −99..99) só os **bônus** digitados pelo jogador e o **total é calculado** em `calcularDefesas()` (`dados-ficha.ts`): `base + melhor modificador do par + ⌊nível/2⌋ + extra da defesa`. Pares fixos em `defesas`: CA e Reflexos usam `dexterity`/`intelligence`, Fortitude `strength`/`constitution`, Vontade `wisdom`/`charisma`. O campo `armorClass` foi removido do contrato (o `PUT` antigo com `armorClass` agora é rejeitado pelo DTO). A edição tem a seção "Defesas" (base compartilhada + um input de extra por linha com o total ao lado) e a visualização tem o painel "Defesas" com o detalhamento no `title`; CA também aparece nos cartões da home e no resumo do mestre. Salvaguardas (`savingThrows`, 5e) continuam independentes.
 - **Magias, habilidades e poderes, idiomas e história**: `powers` é uma lista livre `{ name, description, level }` (até 200 itens; `name` até 120, `description` até 4000, `level` opcional de 0 a 30). A edição mostra cartões com nome, nível opcional e descrição, “+ Adicionar magia/poder” e remover; linhas vazias são descartadas na hora de salvar. `languages` é uma lista de até 20 strings (60 caracteres cada) e `history` um texto de até 8000. Fichas antigas com `powers` como texto viram um único poder “Poderes e traços”. A visualização mostra os poderes com selo de nível, os idiomas em chips e a história em painel próprio. `gravar` e `salvarPropria` normalizam o conteúdo antes de persistir.
 - **NPCs e aliados do mestre (migrações `0020` e `0021`)**: `npc_sheets` (`fichasNpc`) guarda fichas completas no mesmo contrato `ConteudoFicha` da ficha de personagem, com `name`/`kind` (`npc`/`aliado`/`vilao`) próprios e dono em `user_id`; `adventure_npcs` (`npcsAventura`) é o vínculo N:N com `adventures` do mesmo mestre (PK composta e cascade nas duas FKs) e `npc_relations` (`relacoesNpc`) guarda relações `aliado`/`inimigo` entre duas fichas, únicas por par e com cascade nas duas FKs. O módulo `backend/src/npcs/` expõe a biblioteca (`/api/npcs`), as relações (`POST /api/npcs/:id/relations` e `DELETE .../relations/:relationId`) e os vínculos (`/api/adventures/:id/npcs`), sempre com `exigirMestre` e `404` fora do dono. `POST /api/npcs` aceita `adventureId` para já vincular; `POST /:id/duplicate` copia o JSON inteiro (renomeando `characterName`) e pode vincular a cópia na mesma chamada; `PATCH /:id` atualiza nome/tipo e espelha o nome em `content.characterName`; `PUT /:id` reusa `ConteudoFichaDto` e a normalização das fichas, então perícias personalizadas também valem. O `GET /api/npcs/:id` inclui `relations` com o outro lado da relação, a direção e o tipo. No frontend, `dnd/dados-npcs.ts` define `Npc`/`TipoNpc`/`RelacaoNpc`, os rótulos dos tipos e `resumoNpc` (nível, CA e PV via `calcularDefesas`); `/dnd/npcs`, `/dnd/npcs/[id]` e `/dnd/aventuras/[id]/npcs` usam `FormularioFicha` com `camposOcultos` e `rotuloNome`; o detalhe tem a seção **Relações** (adicionar/remover) e o selo do tipo muda de cor (`npc`, `aliado`, `vilao`). A ação `duplicarNpc` gera "Nome (cópia)" e, quando chamada da aventura, leva ao editor da cópia já vinculada. A duplicação é independente: editar a cópia não altera a original; editar a original reflete em todas as aventuras vinculadas. O menu Mestre, a folha mobile “Mais” e o trilho lateral listam **NPCs e aliados** apenas para admin/`isMaster`.
-- Migrações recentes: `backend/drizzle/0003_fichas_personagem.sql` (fichas), `0004_sessoes_convites.sql` (mestre, sessões e convites), `0005_sessoes_status.sql` (enum `session_status` e `starts_at`), `0006_fichas_aprovacao.sql` (`pending_content`/`pending_at`), `0007_condicoes_sessao.sql` (tabela `session_conditions`), `0008_sessao_iniciativa_notas_rolagens.sql` (`initiative`/`table_notes` em `game_sessions` e tabela `session_rolls`), `0009_xp_vantagem_chat.sql` (`xp` em `game_sessions`, `mode` em `session_rolls` e tabela `session_messages`), `0010_mapas_sessao.sql` (tabelas `session_maps` e `map_elements`), `0011_aventuras.sql` (tabelas `adventures` e `adventure_items`) e `0012_mapas_pessoais.sql` (tabelas `personal_map_folders` e `personal_maps`, mais `image_local_path` em `adventure_items`) e `0013_mapas_arquivo_json.sql` (substitui `elements` JSONB por `file_path`, `file_size`, `version` e `element_count` em `personal_maps`) e `0014_favoritos.sql` (`favorite` boolean em `personal_maps` e `adventures`) e `0015_pericias_customizadas.sql` (tabela `character_skills` com `skill_key` único, `name` e `ability`) e `0016_bestiario_entidades.sql` (tabelas `bestiary_creatures` e `adventure_entities`, catálogo por aventura com FK para `adventures`) e `0017_mapas_aventura.sql` (tabelas `adventure_map_folders` e `adventure_maps`, mapas por aventura com FK `adventure_id` → `adventures` em cascade e `folder_id` → `adventure_map_folders` com set null) e `0018_sprites_personalizados.sql` (tabela `custom_sprites` para as imagens de sprite do usuário, com FK `user_id` → `users` em cascade) e `0019_sessoes_aventura_mapa_combate.sql` (`adventure_id` com FK para `adventures` e `combat_map` jsonb em `game_sessions`, além de remover `session_maps`/`map_elements`) e `0020_npcs_aliados.sql` (tabelas `npc_sheets` e `adventure_npcs` para as fichas de NPC/aliado do mestre e seus vínculos com aventuras) e `0021_npc_relacoes.sql` (tabela `npc_relations` para as relações “aliado/inimigo” entre fichas) e `0022_cronometro_sessao.sql` (coluna `timer` jsonb em `game_sessions`) e `0023_catalogo_itens_inventario.sql` (tabela `adventure_catalog_items` para o catálogo de itens e loot das aventuras; o inventário da ficha fica no JSON `content`). Depois de alterar o backend ou o SQL, refaça a imagem e rode o job antes de subir os serviços: `docker compose build backend` → `docker compose run --rm migrate` → `docker compose up -d backend frontend`. O job `migrate` tem imagem própria (`docker compose build migrate` quando ela estiver defasada); confira no `ls` do container se os SQL recentes chegaram antes de confiar na mensagem de sucesso.
+- Migrações recentes: `backend/drizzle/0003_fichas_personagem.sql` (fichas), `0004_sessoes_convites.sql` (mestre, sessões e convites), `0005_sessoes_status.sql` (enum `session_status` e `starts_at`), `0006_fichas_aprovacao.sql` (`pending_content`/`pending_at`), `0007_condicoes_sessao.sql` (tabela `session_conditions`), `0008_sessao_iniciativa_notas_rolagens.sql` (`initiative`/`table_notes` em `game_sessions` e tabela `session_rolls`), `0009_xp_vantagem_chat.sql` (`xp` em `game_sessions`, `mode` em `session_rolls` e tabela `session_messages`), `0010_mapas_sessao.sql` (tabelas `session_maps` e `map_elements`), `0011_aventuras.sql` (tabelas `adventures` e `adventure_items`) e `0012_mapas_pessoais.sql` (tabelas `personal_map_folders` e `personal_maps`, mais `image_local_path` em `adventure_items`) e `0013_mapas_arquivo_json.sql` (substitui `elements` JSONB por `file_path`, `file_size`, `version` e `element_count` em `personal_maps`) e `0014_favoritos.sql` (`favorite` boolean em `personal_maps` e `adventures`) e `0015_pericias_customizadas.sql` (tabela `character_skills` com `skill_key` único, `name` e `ability`) e `0016_bestiario_entidades.sql` (tabelas `bestiary_creatures` e `adventure_entities`, catálogo por aventura com FK para `adventures`) e `0017_mapas_aventura.sql` (tabelas `adventure_map_folders` e `adventure_maps`, mapas por aventura com FK `adventure_id` → `adventures` em cascade e `folder_id` → `adventure_map_folders` com set null) e `0018_sprites_personalizados.sql` (tabela `custom_sprites` para as imagens de sprite do usuário, com FK `user_id` → `users` em cascade) e `0019_sessoes_aventura_mapa_combate.sql` (`adventure_id` com FK para `adventures` e `combat_map` jsonb em `game_sessions`, além de remover `session_maps`/`map_elements`) e `0020_npcs_aliados.sql` (tabelas `npc_sheets` e `adventure_npcs` para as fichas de NPC/aliado do mestre e seus vínculos com aventuras) e `0021_npc_relacoes.sql` (tabela `npc_relations` para as relações “aliado/inimigo” entre fichas) e `0022_cronometro_sessao.sql` (coluna `timer` jsonb em `game_sessions`) e `0023_catalogo_itens_inventario.sql` (tabela `adventure_catalog_items` para o catálogo de itens e loot das aventuras; o inventário da ficha fica no JSON `content`). Depois de alterar o backend ou o SQL, refaça a imagem e recrie os serviços para que o boot aplique as migrações: `docker compose build backend` → `docker compose up -d backend frontend`. Confira nos logs `[BOOT] Migrações do Drizzle aplicadas.` e `[ADMIN-BOOT]`.
 - Não há biblioteca de UI nem de ícones: os ícones são SVG inline. O único componente externo de interface é o editor TipTap das aventuras; não adicione dependência de UI só para os estilos da ficha.
 
 ## Armazenamento opcional no Amazon S3
@@ -385,7 +386,7 @@ Use os comandos conforme a tarefa e relate a verificação feita. Não há scrip
 # Raiz, verificar o Compose sem imprimir os valores interpolados
 docker compose config --quiet
 docker compose ps -a
-docker compose logs --tail=100 postgres migrate backend frontend
+docker compose logs --tail=100 postgres backend frontend
 curl.exe --fail --silent --show-error http://localhost:3001/api/health
 # Handshake do Socket.IO: responde 0{"sid":...} se o módulo está habilitado
 curl.exe --silent --show-error "http://localhost:3001/socket.io/?EIO=4&transport=polling"

@@ -5,7 +5,7 @@ import { and, desc, eq, gt, lte } from 'drizzle-orm';
 import { jwtVerify, SignJWT } from 'jose';
 import { ServicoBanco } from '../banco/banco.module.js';
 import { sessoes, usuarios } from '../banco/esquema.js';
-import type { CriarUsuarioDto, LoginDto } from './credenciais.dto.js';
+import { normalizarEmail, type CriarUsuarioDto, type LoginDto } from './credenciais.dto.js';
 import { gerarHashSenha, verificarSenha } from './senha.js';
 
 const emissor = 'next-nest-boilerplate';
@@ -34,26 +34,20 @@ export class ServicoAutenticacao {
 
   async entrar(dados: LoginDto) {
     const { banco } = this.servicoBanco;
-    console.log('[LOGIN] Tentativa de login para email:', dados.email);
-    console.log('[LOGIN] ADMIN_EMAIL env:', process.env.ADMIN_EMAIL ?? '<não definido>');
-    console.log('[LOGIN] ADMIN_PASSWORD valor real:', process.env.ADMIN_PASSWORD ?? '<não definido>');
 
-    const listaUsuarios = await banco.select({ id: usuarios.id, email: usuarios.email, role: usuarios.perfil })
-      .from(usuarios).limit(5);
-    console.log('[LOGIN] Usuários existentes (máx 5):', JSON.stringify(listaUsuarios ?? 'null/undefined'));
-    console.log('[LOGIN] Tipo da lista:', typeof listaUsuarios, 'é array:', Array.isArray(listaUsuarios));
-
-    const [conta] = await banco.select({ ...camposPublicosUsuario, hashSenha: usuarios.hashSenha })
+    const buscarConta = () => banco.select({ ...camposPublicosUsuario, hashSenha: usuarios.hashSenha })
       .from(usuarios).where(eq(usuarios.email, dados.email)).limit(1);
+
+    let [conta] = await buscarConta();
+    if (!conta && await this.criarAdminInicialSeVazio(dados)) {
+      [conta] = await buscarConta();
+    }
     if (!conta) {
-      console.log('[LOGIN] Usuário não encontrado para email:', dados.email);
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
-    console.log('[LOGIN] Usuário encontrado:', conta.email, 'perfil:', conta.role, 'mestre:', conta.isMaster);
+
     const senhaValida = await verificarSenha(dados.password, conta.hashSenha);
-    console.log('[LOGIN] Senha válida:', senhaValida);
     if (!senhaValida) {
-      console.log('[LOGIN] Senha inválida para email:', dados.email);
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
 
@@ -76,6 +70,34 @@ export class ServicoAutenticacao {
     });
 
     return { accessToken: tokenAcesso, expiresIn: validadeSegundos };
+  }
+
+  /**
+   * Autocorreção do primeiro administrador: se o banco ainda não tem nenhuma
+   * conta, o login com ADMIN_EMAIL/ADMIN_PASSWORD do ambiente cria o admin na
+   * hora. Isso cobre ambientes (Coolify, container recriado) em que o bootstrap
+   * de inicialização não chegou a rodar, sem expor senha em log.
+   */
+  private async criarAdminInicialSeVazio(dados: LoginDto) {
+    const emailAdmin = normalizarEmail(process.env.ADMIN_EMAIL ?? '');
+    const senhaAdmin = process.env.ADMIN_PASSWORD ?? '';
+    if (!emailAdmin || !senhaAdmin) return false;
+    if (normalizarEmail(dados.email) !== emailAdmin) return false;
+
+    const { banco } = this.servicoBanco;
+    const [existente] = await banco.select({ id: usuarios.id }).from(usuarios).limit(1);
+    if (existente) return false;
+
+    if (dados.password !== senhaAdmin) {
+      console.warn('[LOGIN] Banco sem usuários: a senha informada não confere com ADMIN_PASSWORD do ambiente.');
+      return false;
+    }
+
+    const [criado] = await banco.insert(usuarios).values({
+      nome: 'Administrador', email: emailAdmin, hashSenha: await gerarHashSenha(senhaAdmin), perfil: 'admin',
+    }).onConflictDoNothing({ target: usuarios.email }).returning({ id: usuarios.id });
+    if (criado) console.log('[LOGIN] Primeiro administrador criado a partir das credenciais do ambiente.');
+    return Boolean(criado);
   }
 
   async obterSessao(token: string) {

@@ -4,7 +4,7 @@ Base para novos projetos com frontend em Next.js (App Router), API em NestJS e T
 
 ## Rodar com Docker Compose
 
-Copie o `.env.example` da raiz para `.env` e defina `ADMIN_EMAIL` e `ADMIN_PASSWORD` (15 a 128 caracteres). Gere um `JWT_SECRET` exclusivo para este ambiente e cole o valor no mesmo arquivo.
+Copie o `.env.example` da raiz para `.env` e defina `ADMIN_EMAIL` e `ADMIN_PASSWORD` (6 a 128 caracteres). Gere um `JWT_SECRET` exclusivo para este ambiente e cole o valor no mesmo arquivo.
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
@@ -21,7 +21,7 @@ docker compose up --build
 - Status da API e do banco em `http://localhost:3001/api/health`
 - PostgreSQL em `127.0.0.1:5432`
 
-O serviço `migrate` aplica as migrações e cria o primeiro administrador antes de iniciar a API. O bootstrap não redefine uma senha já cadastrada. Após a primeira subida, o `ADMIN_PASSWORD` pode ser removido do `.env`. Os dados são preservados por `docker compose down` no volume `postgres_data`. [Ordem de inicialização no Compose](https://docs.docker.com/compose/how-tos/startup-order)
+O backend aplica as migrações e cria o primeiro administrador no boot, antes de iniciar a API. O bootstrap não redefine uma senha já cadastrada; se o banco estiver sem contas, o primeiro login com as credenciais do ambiente também cria o administrador. Após a primeira subida, o `ADMIN_PASSWORD` pode ser removido do `.env`. Os dados são preservados por `docker compose down` no volume `postgres_data`.
 
 As portas e credenciais do PostgreSQL têm valores padrão para desenvolvimento. Se mudar as credenciais depois que o volume já tiver sido inicializado, atualizar o `.env` não altera os usuários existentes do PostgreSQL.
 
