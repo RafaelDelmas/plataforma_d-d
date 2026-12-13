@@ -35,6 +35,64 @@ type Props = {
   rotuloNome?: string;
 };
 
+type EditorListaTextoProps = {
+  rotulo: string;
+  descricao: string;
+  itens: string[];
+  placeholder: string;
+  aoAdicionar: () => void;
+  aoAtualizar: (indice: number, valor: string) => void;
+  aoRemover: (indice: number) => void;
+};
+
+function EditorListaTexto({
+  rotulo,
+  descricao,
+  itens,
+  placeholder,
+  aoAdicionar,
+  aoAtualizar,
+  aoRemover,
+}: EditorListaTextoProps) {
+  return (
+    <div className="grupo-editor-lista">
+      <h4>{rotulo}</h4>
+      <p className="descricao-secao">{descricao}</p>
+      {itens.length > 0 && (
+        <div className="lista-idiomas-edicao">
+          {itens.map((item, indice) => (
+            <div className="linha-idioma" key={indice}>
+              <input
+                className="entrada-idioma"
+                value={item}
+                maxLength={120}
+                placeholder={placeholder}
+                aria-label={`${rotulo} ${indice + 1}`}
+                onChange={(evento) => aoAtualizar(indice, evento.target.value)}
+              />
+              <button
+                type="button"
+                className="botao-dnd-secundario perigo remover-idioma"
+                onClick={() => aoRemover(indice)}
+              >
+                Remover
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className="botao-dnd-secundario adicionar-poder"
+        onClick={aoAdicionar}
+        disabled={itens.length >= 20}
+      >
+        + Adicionar {rotulo.toLowerCase().replace(/s$/, '')}
+      </button>
+    </div>
+  );
+}
+
 export function FormularioFicha({
   conteudo,
   usuarioId = '',
@@ -108,7 +166,7 @@ export function FormularioFicha({
   function adicionarPoder() {
     setFicha((atual) => ({
       ...atual,
-      powers: [...atual.powers, { name: '', description: '', level: null }],
+      powers: [...atual.powers, { name: '', description: '', level: null, uses: '' }],
     }));
   }
 
@@ -116,6 +174,29 @@ export function FormularioFicha({
     setFicha((atual) => ({
       ...atual,
       powers: atual.powers.map((poder, posicao) => (posicao === indice ? { ...poder, ...parcial } : poder)),
+    }));
+  }
+
+  type CampoLista = 'archetypes' | 'fightingStyles' | 'advantages';
+
+  function adicionarNaLista(campo: CampoLista) {
+    setFicha((atual) => ({
+      ...atual,
+      [campo]: atual[campo].length >= 20 ? atual[campo] : [...atual[campo], ''],
+    }));
+  }
+
+  function atualizarNaLista(campo: CampoLista, indice: number, valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      [campo]: atual[campo].map((item, posicao) => (posicao === indice ? valor : item)),
+    }));
+  }
+
+  function removerDaLista(campo: CampoLista, indice: number) {
+    setFicha((atual) => ({
+      ...atual,
+      [campo]: atual[campo].filter((_, posicao) => posicao !== indice),
     }));
   }
 
@@ -165,6 +246,9 @@ export function FormularioFicha({
   const conteudoParaSalvar = {
     ...ficha,
     powers: ficha.powers.filter((poder) => poder.name.trim() || poder.description.trim()),
+    archetypes: ficha.archetypes.map((item) => item.trim()).filter(Boolean),
+    fightingStyles: ficha.fightingStyles.map((item) => item.trim()).filter(Boolean),
+    advantages: ficha.advantages.map((item) => item.trim()).filter(Boolean),
     languages: ficha.languages.map((idioma) => idioma.trim()).filter(Boolean),
     inventory: ficha.inventory.filter((item) => item.name.trim()),
   };
@@ -418,6 +502,15 @@ export function FormularioFicha({
                   </label>
                 </div>
                 <label className="campo">
+                  <span>Limite de uso (opcional)</span>
+                  <input
+                    value={poder.uses}
+                    maxLength={120}
+                    placeholder="Ex.: 3 vezes por descanso curto, 1/dia, recarrega no descanso longo"
+                    onChange={(evento) => atualizarPoder(indice, { uses: evento.target.value })}
+                  />
+                </label>
+                <label className="campo">
                   <span>Descrição</span>
                   <textarea
                     rows={3}
@@ -443,6 +536,42 @@ export function FormularioFicha({
         <button type="button" className="botao-dnd-secundario adicionar-poder" onClick={adicionarPoder}>
           + Adicionar magia/poder
         </button>
+      </section>
+
+      <section className="secao-formulario" aria-labelledby="titulo-talentos-edicao">
+        <h3 id="titulo-talentos-edicao">Arquétipos, estilos de luta e vantagens</h3>
+        <p className="descricao-secao">
+          Registre até 20 itens em cada lista. Campos em branco não são salvos.
+        </p>
+        <div className="grade-editor-listas">
+          <EditorListaTexto
+            rotulo="Arquétipos"
+            descricao="Caminhos, subclasses e especializações."
+            itens={ficha.archetypes}
+            placeholder="Ex.: Mestre das Sombras"
+            aoAdicionar={() => adicionarNaLista('archetypes')}
+            aoAtualizar={(indice, valor) => atualizarNaLista('archetypes', indice, valor)}
+            aoRemover={(indice) => removerDaLista('archetypes', indice)}
+          />
+          <EditorListaTexto
+            rotulo="Estilos de luta"
+            descricao="Técnicas e estilos marciais do personagem."
+            itens={ficha.fightingStyles}
+            placeholder="Ex.: Esgrima, Defesa com escudo"
+            aoAdicionar={() => adicionarNaLista('fightingStyles')}
+            aoAtualizar={(indice, valor) => atualizarNaLista('fightingStyles', indice, valor)}
+            aoRemover={(indice) => removerDaLista('fightingStyles', indice)}
+          />
+          <EditorListaTexto
+            rotulo="Vantagens"
+            descricao="Talentos, benefícios e vantagens especiais."
+            itens={ficha.advantages}
+            placeholder="Ex.: Visão no escuro, Sorte do herói"
+            aoAdicionar={() => adicionarNaLista('advantages')}
+            aoAtualizar={(indice, valor) => atualizarNaLista('advantages', indice, valor)}
+            aoRemover={(indice) => removerDaLista('advantages', indice)}
+          />
+        </div>
       </section>
 
       <section className="secao-formulario" aria-labelledby="titulo-idiomas-edicao">

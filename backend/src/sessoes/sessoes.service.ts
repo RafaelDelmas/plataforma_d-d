@@ -1,5 +1,16 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { randomInt, randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { dirname, resolve, sep } from 'node:path';
 import { isUUID } from 'class-validator';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { ServicoBanco } from '../banco/banco.module.js';
@@ -8,6 +19,7 @@ import {
   condicoes,
   convites,
   fichas,
+  imagensSessao,
   mensagens,
   rolagens,
   sessoesJogo,
@@ -15,8 +27,10 @@ import {
   type IniciativaMesa,
   type CronometroSessao,
   type MapaCombate,
+  type ProjecaoSessao,
   type TokenCombate,
 } from '../banco/esquema.js';
+import { ServicoS3 } from '../armazenamento/s3.service.js';
 import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
 import type {
   AcaoCronometro,
@@ -26,8 +40,10 @@ import type {
   CriarSessaoDto,
   ConvidarDto,
   CronometroDto,
+  ImagemSessaoDto,
   MensagemDto,
   NotasMesaDto,
+  ProjetarImagemDto,
   RolagemDto,
   SalvarCombateDto,
   SalvarIniciativaDto,
@@ -87,10 +103,32 @@ const colunasMensagemPropria = {
 const LARGURA_COMBATE = 12;
 const ALTURA_COMBATE = 8;
 
+// Mural de imagens da sessão: mesmos formatos e um limite folgado para mapas e
+// handouts. Sem S3, a imagem fica em disco sob ARQUIVOS_DIR/public.
+const DIRETORIO_PUBLICO = process.env.ARQUIVOS_DIR?.trim() || 'public';
+const LIMITE_IMAGEM_SESSAO_BYTES = 6 * 1024 * 1024;
+const MIMES_IMAGEM_SESSAO = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+const EXTENSOES_IMAGEM_SESSAO: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+const colunasImagemSessao = {
+  id: imagensSessao.id,
+  name: imagensSessao.nome,
+  caption: imagensSessao.legenda,
+  mime: imagensSessao.imagemMime,
+  size: imagensSessao.imagemTamanho,
+  createdAt: imagensSessao.criadoEm,
+};
+
 @Injectable()
 export class ServicoSessoes {
   constructor(
     private readonly servicoBanco: ServicoBanco,
+    @Optional() private readonly s3?: ServicoS3,
     @Optional() private readonly tempoReal?: ServicoTempoReal,
   ) {}
 
@@ -180,6 +218,7 @@ export class ServicoSessoes {
         xp: sessoesJogo.xp,
         combatMap: sessoesJogo.combatMap,
         timer: sessoesJogo.cronometro,
+        projection: sessoesJogo.projecao,
         createdAt: sessoesJogo.criadoEm,
       })
       .from(sessoesJogo)
@@ -246,6 +285,8 @@ export class ServicoSessoes {
       .limit(50);
     const messages = [...messagesDesc].reverse();
 
+    const images = await this.listarImagensSessao(sessaoId);
+
     // O mapa de combate é preparação do mestre: participantes só o recebem
     // com a sessão em andamento (o mestre sempre vê o que preparou).
     const { combatMap, ...dadosSessao } = sessao;
@@ -260,6 +301,7 @@ export class ServicoSessoes {
       rolls,
       messages,
       combatMap: combat,
+      images,
     };
   }
 
@@ -314,10 +356,15 @@ export class ServicoSessoes {
     return sessao;
   }
 
-  /** Exclui a sessão e todo o conteúdo ligado a ela (convites, condições, rolagens, mensagens). */
+  /** Exclui a sessão e todo o conteúdo ligado a ela (convites, condições, rolagens, mensagens e mural). */
   async excluir(donoId: string, sessaoId: string) {
     await this.exigirDono(donoId, sessaoId);
+    const arquivos = await this.servicoBanco.banco
+      .select({ chaveS3: imagensSessao.imagemS3, local: imagensSessao.imagemLocal })
+      .from(imagensSessao)
+      .where(eq(imagensSessao.sessaoId, sessaoId));
     await this.servicoBanco.banco.delete(sessoesJogo).where(eq(sessoesJogo.id, sessaoId));
+    await Promise.all(arquivos.map((arquivo) => this.removerArquivo(arquivo.chaveS3, arquivo.local)));
     return { removed: true };
   }
 
@@ -667,6 +714,240 @@ export class ServicoSessoes {
       .where(eq(sessoesJogo.id, sessaoId));
     await this.publicarParaSessao(sessaoId, 'mesa:combate', { sessaoId, map: mapa });
     return mapa;
+  }
+
+  /** Mural de imagens: disponível ao mestre e aos participantes da sessão. */
+  async listarImagens(chamadorId: string, sessaoId: string) {
+    await this.exigirParticipante(chamadorId, sessaoId);
+    return this.listarImagensSessao(sessaoId);
+  }
+
+  private listarImagensSessao(sessaoId: string) {
+    return this.servicoBanco.banco
+      .select(colunasImagemSessao)
+      .from(imagensSessao)
+      .where(eq(imagensSessao.sessaoId, sessaoId))
+      .orderBy(desc(imagensSessao.criadoEm), desc(imagensSessao.id));
+  }
+
+  async adicionarImagem(
+    chamadorId: string,
+    sessaoId: string,
+    dados: ImagemSessaoDto,
+    arquivo?: Express.Multer.File,
+  ) {
+    await this.exigirDono(chamadorId, sessaoId);
+    if (!arquivo || arquivo.size === 0) throw new BadRequestException('Envie uma imagem.');
+    if (!MIMES_IMAGEM_SESSAO.includes(arquivo.mimetype as (typeof MIMES_IMAGEM_SESSAO)[number])) {
+      throw new BadRequestException('Formato não suportado. Use PNG, JPEG, WEBP ou GIF.');
+    }
+    if (arquivo.size > LIMITE_IMAGEM_SESSAO_BYTES) {
+      throw new PayloadTooLargeException('A imagem deve ter no máximo 6 MB.');
+    }
+
+    const imagemId = randomUUID();
+    const extensao = EXTENSOES_IMAGEM_SESSAO[arquivo.mimetype] ?? 'bin';
+    const relativo = `sessoes/${sessaoId}/${imagemId}.${extensao}`;
+    let chaveS3: string | null = null;
+    let caminhoLocal: string | null = null;
+
+    if (this.s3?.configurado) {
+      chaveS3 = relativo;
+      try {
+        await this.s3.enviarObjeto({
+          chave: chaveS3,
+          corpo: arquivo.buffer,
+          tipoConteudo: arquivo.mimetype,
+          tamanhoConteudo: arquivo.size,
+        });
+      } catch {
+        throw new ServiceUnavailableException('Não foi possível enviar a imagem para o S3.');
+      }
+    } else {
+      caminhoLocal = relativo;
+      try {
+        await this.gravarLocal(caminhoLocal, arquivo.buffer);
+      } catch {
+        throw new ServiceUnavailableException('Não foi possível salvar a imagem no servidor.');
+      }
+    }
+
+    const [imagem] = await this.servicoBanco.banco
+      .insert(imagensSessao)
+      .values({
+        id: imagemId,
+        sessaoId,
+        nome: (dados.name ?? '').trim().slice(0, 120) || this.tituloDoArquivo(arquivo.originalname),
+        legenda: (dados.caption ?? '').trim().slice(0, 200),
+        imagemS3: chaveS3,
+        imagemLocal: caminhoLocal,
+        imagemMime: arquivo.mimetype,
+        imagemTamanho: arquivo.size,
+      })
+      .returning(colunasImagemSessao);
+
+    await this.publicarGaleria(sessaoId);
+    return imagem;
+  }
+
+  async excluirImagem(chamadorId: string, sessaoId: string, imagemId: string) {
+    await this.exigirDono(chamadorId, sessaoId);
+    if (!isUUID(imagemId)) throw new NotFoundException('Imagem não encontrada.');
+
+    const [imagem] = await this.servicoBanco.banco
+      .select({
+        id: imagensSessao.id,
+        chaveS3: imagensSessao.imagemS3,
+        local: imagensSessao.imagemLocal,
+      })
+      .from(imagensSessao)
+      .where(and(eq(imagensSessao.id, imagemId), eq(imagensSessao.sessaoId, sessaoId)))
+      .limit(1);
+    if (!imagem) throw new NotFoundException('Imagem não encontrada.');
+
+    const [sessao] = await this.servicoBanco.banco
+      .select({ projecao: sessoesJogo.projecao })
+      .from(sessoesJogo)
+      .where(eq(sessoesJogo.id, sessaoId))
+      .limit(1);
+    const eraProjetada = sessao?.projecao?.imageId === imagemId;
+
+    await this.servicoBanco.banco.delete(imagensSessao).where(eq(imagensSessao.id, imagemId));
+    if (eraProjetada) {
+      await this.servicoBanco.banco
+        .update(sessoesJogo)
+        .set({ projecao: null })
+        .where(eq(sessoesJogo.id, sessaoId));
+    }
+    await this.removerArquivo(imagem.chaveS3, imagem.local);
+
+    const images = await this.publicarGaleria(sessaoId);
+    const projection = eraProjetada ? null : (sessao?.projecao ?? null);
+    if (eraProjetada) {
+      await this.publicarParaSessao(sessaoId, 'mesa:projecao', { sessaoId, projection: null });
+    }
+    return { removed: true, images, projection };
+  }
+
+  /** Projeta a imagem no telão de todos os participantes (ou encerra com `imageId: null`). */
+  async projetarImagem(chamadorId: string, sessaoId: string, dados: ProjetarImagemDto) {
+    await this.exigirDono(chamadorId, sessaoId);
+
+    let projecao: ProjecaoSessao | null = null;
+    if (dados.imageId) {
+      if (!isUUID(dados.imageId)) throw new NotFoundException('Imagem não encontrada.');
+      const [imagem] = await this.servicoBanco.banco
+        .select({ id: imagensSessao.id, nome: imagensSessao.nome, legenda: imagensSessao.legenda })
+        .from(imagensSessao)
+        .where(and(eq(imagensSessao.id, dados.imageId), eq(imagensSessao.sessaoId, sessaoId)))
+        .limit(1);
+      if (!imagem) throw new NotFoundException('Imagem não encontrada.');
+      projecao = {
+        imageId: imagem.id,
+        name: imagem.nome,
+        caption: (dados.caption ?? imagem.legenda ?? '').trim().slice(0, 200),
+        startedAt: new Date().toISOString(),
+      };
+    }
+
+    await this.servicoBanco.banco
+      .update(sessoesJogo)
+      .set({ projecao })
+      .where(eq(sessoesJogo.id, sessaoId));
+    await this.publicarParaSessao(sessaoId, 'mesa:projecao', { sessaoId, projection: projecao });
+    return { projection: projecao };
+  }
+
+  async obterArquivoImagem(chamadorId: string, sessaoId: string, imagemId: string) {
+    await this.exigirParticipante(chamadorId, sessaoId);
+    if (!isUUID(imagemId)) throw new NotFoundException('Imagem não encontrada.');
+
+    const [imagem] = await this.servicoBanco.banco
+      .select({
+        chaveS3: imagensSessao.imagemS3,
+        local: imagensSessao.imagemLocal,
+        mime: imagensSessao.imagemMime,
+      })
+      .from(imagensSessao)
+      .where(and(eq(imagensSessao.id, imagemId), eq(imagensSessao.sessaoId, sessaoId)))
+      .limit(1);
+    if (!imagem) throw new NotFoundException('Imagem não encontrada.');
+
+    const tipo = imagem.mime ?? 'application/octet-stream';
+    if (imagem.chaveS3) {
+      if (!this.s3?.configurado) throw new NotFoundException('Imagem não encontrada.');
+      const objeto = await this.s3.obterObjeto(imagem.chaveS3).catch(() => null);
+      const bytes = await objeto?.Body?.transformToByteArray().catch(() => null);
+      if (!bytes) throw new NotFoundException('Imagem não encontrada.');
+      return { dados: Buffer.from(bytes), tipo };
+    }
+
+    if (!imagem.local) throw new NotFoundException('Imagem não encontrada.');
+    const bytes = await this.lerLocal(imagem.local).catch(() => null);
+    if (!bytes) throw new NotFoundException('Imagem não encontrada.');
+    return { dados: bytes, tipo };
+  }
+
+  private async publicarGaleria(sessaoId: string) {
+    const images = await this.listarImagensSessao(sessaoId);
+    await this.publicarParaSessao(sessaoId, 'mesa:galeria', { sessaoId, images });
+    return images;
+  }
+
+  private async exigirParticipante(usuarioId: string, sessaoId: string) {
+    if (!isUUID(sessaoId)) throw new NotFoundException('Sessão não encontrada.');
+    const [sessao] = await this.servicoBanco.banco
+      .select({ id: sessoesJogo.id, ownerId: sessoesJogo.donoId })
+      .from(sessoesJogo)
+      .where(eq(sessoesJogo.id, sessaoId))
+      .limit(1);
+    if (!sessao) throw new NotFoundException('Sessão não encontrada.');
+    if (sessao.ownerId === usuarioId) return sessao;
+
+    const [participacao] = await this.servicoBanco.banco
+      .select({ id: convites.id })
+      .from(convites)
+      .where(and(
+        eq(convites.sessaoId, sessaoId),
+        eq(convites.usuarioId, usuarioId),
+        eq(convites.status, 'accepted'),
+      ))
+      .limit(1);
+    if (!participacao) throw new ForbiddenException('Você não participa desta sessão.');
+    return sessao;
+  }
+
+  private tituloDoArquivo(nome: string | undefined) {
+    const titulo = (nome ?? '').replace(/\.[^.]+$/, '').trim();
+    return (titulo || 'Imagem').slice(0, 120);
+  }
+
+  private resolverLocal(relativo: string) {
+    const base = resolve(process.cwd(), DIRETORIO_PUBLICO);
+    const absoluto = resolve(base, relativo);
+    if (absoluto !== base && !absoluto.startsWith(`${base}${sep}`)) {
+      throw new NotFoundException('Imagem não encontrada.');
+    }
+    return absoluto;
+  }
+
+  private async gravarLocal(relativo: string, conteudo: Buffer) {
+    const absoluto = this.resolverLocal(relativo);
+    await mkdir(dirname(absoluto), { recursive: true });
+    await writeFile(absoluto, conteudo);
+  }
+
+  private lerLocal(relativo: string) {
+    return readFile(this.resolverLocal(relativo));
+  }
+
+  private async removerArquivo(chaveS3: string | null, local: string | null) {
+    if (chaveS3 && this.s3?.configurado) {
+      await this.s3.excluirObjeto(chaveS3).catch(() => undefined);
+    }
+    if (local) {
+      await unlink(this.resolverLocal(local)).catch(() => undefined);
+    }
   }
 
   private async exigirAventuraDoDono(usuarioId: string, aventuraId: string) {

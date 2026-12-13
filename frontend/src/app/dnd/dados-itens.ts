@@ -48,7 +48,7 @@ export const categoriasItem: { chave: CategoriaItem; nome: string; icone: string
   { chave: 'armadura', nome: 'Armaduras', icone: '🧥' },
   { chave: 'escudo', nome: 'Escudos', icone: '🛡️' },
   { chave: 'pocao', nome: 'Poções', icone: '🧪' },
-  { chave: 'equipamento', nome: 'Equipamento', icone: '🎒' },
+  { chave: 'equipamento', nome: 'Itens gerais', icone: '🎒' },
   { chave: 'tesouro', nome: 'Tesouros', icone: '💎' },
   { chave: 'moeda', nome: 'Moedas', icone: '🪙' },
   { chave: 'outro', nome: 'Outros', icone: '📦' },

@@ -1,4 +1,18 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, Param, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Header,
+  Param,
+  Post,
+  Put,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
 import {
   AtualizarAventuraSessaoDto,
@@ -7,13 +21,17 @@ import {
   ConvidarDto,
   CriarSessaoDto,
   CronometroDto,
+  ImagemSessaoDto,
   MensagemDto,
   NotasMesaDto,
+  ProjetarImagemDto,
   RolagemDto,
   SalvarCombateDto,
   SalvarIniciativaDto,
 } from './sessoes.dto.js';
 import { ServicoSessoes } from './sessoes.service.js';
+
+const LIMITE_IMAGEM_SESSAO_BYTES = 6 * 1024 * 1024;
 
 function exigirMestre(sessao: SessaoAtiva) {
   if (sessao.usuario.role !== 'admin' && !sessao.usuario.isMaster) {
@@ -136,6 +154,60 @@ export class ControladorSessoes {
   @Header('Cache-Control', 'no-store')
   controlarCronometro(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: CronometroDto) {
     return this.sessoes.controlarCronometro(sessao.usuario.id, id, dados);
+  }
+
+  @Get(':id/images')
+  @Header('Cache-Control', 'no-store')
+  listarImagens(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.sessoes.listarImagens(sessao.usuario.id, id);
+  }
+
+  @Post(':id/images')
+  @Header('Cache-Control', 'no-store')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: LIMITE_IMAGEM_SESSAO_BYTES, files: 1 },
+  }))
+  adicionarImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Body() dados: ImagemSessaoDto,
+    @UploadedFile() arquivo?: Express.Multer.File,
+  ) {
+    return this.sessoes.adicionarImagem(sessao.usuario.id, id, dados, arquivo);
+  }
+
+  @Get(':id/images/:imagemId/image')
+  @Header('Cache-Control', 'private, max-age=3600')
+  async obterImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('imagemId') imagemId: string,
+  ) {
+    const imagem = await this.sessoes.obterArquivoImagem(sessao.usuario.id, id, imagemId);
+    return new StreamableFile(imagem.dados, {
+      type: imagem.tipo,
+      length: imagem.dados.length,
+    });
+  }
+
+  @Delete(':id/images/:imagemId')
+  @Header('Cache-Control', 'no-store')
+  excluirImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('imagemId') imagemId: string,
+  ) {
+    return this.sessoes.excluirImagem(sessao.usuario.id, id, imagemId);
+  }
+
+  @Put(':id/projection')
+  @Header('Cache-Control', 'no-store')
+  projetarImagem(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Body() dados: ProjetarImagemDto,
+  ) {
+    return this.sessoes.projetarImagem(sessao.usuario.id, id, dados);
   }
 
   @Put(':id/adventure')

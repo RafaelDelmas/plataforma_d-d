@@ -107,6 +107,29 @@ export class MensagemDto {
   text!: string;
 }
 
+export class ImagemSessaoDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  caption?: string;
+}
+
+export class ProjetarImagemDto {
+  @IsOptional()
+  @IsUUID()
+  imageId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  caption?: string;
+}
+
 export class TokenCombateDto {
   @IsUUID()
   id!: string;

@@ -46,7 +46,7 @@ export default async function PaginaArquivoAventura({
         <p className="rotulo-dnd">Arquivo de texto</p>
         <h1>{item.title}</h1>
         <p className="introducao-dnd">
-          Use a barra de formatação para títulos, listas e ênfases. O conteúdo é salvo dentro da aventura.
+          Use a barra de formatação para títulos, listas e ênfases, ou alterne para o modo Markdown e escreva com a sintaxe. O conteúdo é salvo dentro da aventura.
         </p>
       </header>
 

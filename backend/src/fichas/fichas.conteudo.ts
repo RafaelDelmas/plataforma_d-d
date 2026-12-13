@@ -76,6 +76,9 @@ export function conteudoPadrao(): ConteudoFicha {
     savingThrows: [],
     skills: chavesPericias.map((key) => ({ key, value: 0 })),
     powers: [],
+    archetypes: [],
+    fightingStyles: [],
+    advantages: [],
     languages: [],
     inventory: [],
     history: '',
@@ -85,6 +88,17 @@ export function conteudoPadrao(): ConteudoFicha {
 
 function texto(valor: unknown, padrao: string, maximo: number) {
   return typeof valor === 'string' ? valor.slice(0, maximo) : padrao;
+}
+
+/** Lista de textos livres (arquétipos, estilos, vantagens...) sem repetições. */
+function listaTextos(valor: unknown, maximoItens: number, maximoCaracteres: number) {
+  if (!Array.isArray(valor)) return [];
+  return [...new Set(
+    valor
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim().slice(0, maximoCaracteres))
+      .filter((item) => item.length > 0),
+  )].slice(0, maximoItens);
 }
 
 function numero(valor: unknown, padrao: number, minimo: number, maximo: number) {
@@ -162,7 +176,7 @@ export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []):
     ? (parcial.skills as unknown as { key?: unknown; value?: unknown; rank?: unknown }[])
     : null;
   const poderesBrutos = parcial.powers as unknown;
-  const listaPoderes: { name?: unknown; description?: unknown; level?: unknown }[] = Array.isArray(poderesBrutos)
+  const listaPoderes: { name?: unknown; description?: unknown; level?: unknown; uses?: unknown }[] = Array.isArray(poderesBrutos)
     ? poderesBrutos
     : typeof poderesBrutos === 'string' && poderesBrutos.trim()
       ? [{ name: 'Poderes e traços', description: poderesBrutos, level: null }]
@@ -215,9 +229,13 @@ export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []):
             poder.level === null || poder.level === undefined || poder.level === '' || !Number.isFinite(nivelPoder)
               ? null
               : Math.min(Math.max(Math.trunc(nivelPoder), 0), 30),
+          uses: texto(poder.uses, '', 120),
         };
       })
       .filter((poder) => poder.name.trim().length > 0 || poder.description.trim().length > 0),
+    archetypes: listaTextos(parcial.archetypes, 20, 120),
+    fightingStyles: listaTextos(parcial.fightingStyles, 20, 120),
+    advantages: listaTextos(parcial.advantages, 20, 120),
     languages: Array.isArray(parcial.languages)
       ? [...new Set(
           parcial.languages

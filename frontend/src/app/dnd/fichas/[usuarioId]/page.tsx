@@ -106,6 +106,16 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
             {pendente.powers.length > 0 && (
               <><br />Poderes: {recortar(pendente.powers.map((poder) => poder.name.trim() || 'Sem nome').join(' · '))}</>
             )}
+            {(pendente.archetypes.length + pendente.fightingStyles.length + pendente.advantages.length) > 0 && (
+              <>
+                <br />Arquétipos e estilos:{' '}
+                {recortar([
+                  ...pendente.archetypes,
+                  ...pendente.fightingStyles.map((estilo) => `Estilo: ${estilo}`),
+                  ...pendente.advantages.map((vantagem) => `Vantagem: ${vantagem}`),
+                ].join(' · '))}
+              </>
+            )}
             {pendente.languages.length > 0 && (<><br />Idiomas: {pendente.languages.join(' · ')}</>)}
             {pendente.inventory.length > 0 && (
               <><br />Itens: {recortar(pendente.inventory.map((item) => `${item.name}${item.quantity > 1 ? ` ×${item.quantity}` : ''}`).join(' · '))}</>

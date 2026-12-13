@@ -82,6 +82,16 @@ export type CronometroSessao = {
   endedAt: string | null;
 };
 
+// Imagem que o mestre está exibindo no "telão" da mesa. Guarda um retrato dos
+// dados da imagem para a notificação em tempo real não depender de uma segunda
+// consulta; ao trocar ou encerrar, o campo volta para null.
+export type ProjecaoSessao = {
+  imageId: string;
+  name: string;
+  caption: string;
+  startedAt: string;
+};
+
 export const sessoesJogo = pgTable('game_sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
   nome: varchar('name', { length: 120 }).notNull(),
@@ -94,8 +104,25 @@ export const sessoesJogo = pgTable('game_sessions', {
   xp: jsonb('xp').$type<Record<string, number> | null>(),
   combatMap: jsonb('combat_map').$type<MapaCombate | null>(),
   cronometro: jsonb('timer').$type<CronometroSessao | null>(),
+  projecao: jsonb('projection').$type<ProjecaoSessao | null>(),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (tabela) => [index('game_sessions_adventure_idx').on(tabela.aventuraId)]);
+
+// Mural de imagens da sessão: o mestre envia mapas, retratos, pistas e
+// handouts que ficam disponíveis aos participantes e pode projetar uma delas
+// para todos em tempo real. A imagem fica no S3 quando configurado, ou em
+// disco sob ARQUIVOS_DIR/public; o banco guarda apenas os metadados.
+export const imagensSessao = pgTable('session_images', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  sessaoId: uuid('session_id').notNull().references(() => sessoesJogo.id, { onDelete: 'cascade' }),
+  nome: varchar('name', { length: 120 }).notNull(),
+  legenda: varchar('caption', { length: 200 }).default('').notNull(),
+  imagemS3: text('image_s3_key'),
+  imagemLocal: text('image_local_path'),
+  imagemMime: varchar('image_mime', { length: 60 }).notNull(),
+  imagemTamanho: integer('image_size').notNull(),
+  criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (tabela) => [index('session_images_session_idx').on(tabela.sessaoId, tabela.criadoEm)]);
 
 export const convites = pgTable('session_invites', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -145,7 +172,11 @@ export type ConteudoFicha = {
   speed: number;
   savingThrows: ChaveAtributo[];
   skills: { key: string; value: number }[];
-  powers: { name: string; description: string; level: number | null }[];
+  powers: { name: string; description: string; level: number | null; uses: string }[];
+  /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
+  archetypes: string[];
+  fightingStyles: string[];
+  advantages: string[];
   languages: string[];
   inventory: ItemInventario[];
   history: string;

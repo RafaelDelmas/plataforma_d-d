@@ -39,6 +39,7 @@ export class PoderDto {
   @IsString() @MaxLength(120) name!: string;
   @IsString() @MaxLength(4000) description!: string;
   @IsOptional() @IsInt() @Min(0) @Max(30) level!: number | null;
+  @IsOptional() @IsString() @MaxLength(120) uses?: string;
 }
 
 export class ItemInventarioDto {
@@ -77,6 +78,15 @@ export class ConteudoFichaDto {
 
   @IsArray() @ArrayMaxSize(200)
   @ValidateNested({ each: true }) @Type(() => PoderDto) powers!: PoderDto[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
+  archetypes?: string[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
+  fightingStyles?: string[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
+  advantages?: string[];
 
   @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true })
   languages!: string[];

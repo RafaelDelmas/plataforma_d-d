@@ -138,7 +138,7 @@ export function PainelInventario({
       ) : podeEditar ? (
         <div className="inventario-edicao">
           {lista.map((item, indice) => (
-            <div className="item-inventario-edicao" key={item.id}>
+            <div className={`item-inventario-edicao${item.equipped ? ' equipado' : ''}`} key={item.id}>
               <div className="item-inventario-topo">
                 <input
                   className="item-icone"

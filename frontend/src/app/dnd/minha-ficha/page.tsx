@@ -6,7 +6,10 @@ import { exigirUsuario, obterTokenSessao } from '../../../infraestrutura/sessao'
 import { MarcaDado } from '../../marca-dado';
 import { BotaoImprimir } from '../botao-imprimir';
 import { carregarPericiasCustom } from '../carregar-pericias';
+import { AbasFicha } from '../abas-ficha';
 import { FormularioAnotacoes } from '../formulario-anotacoes';
+import { ListaPoderesFicha } from '../lista-poderes-ficha';
+import { PainelEquipamento } from '../painel-equipamento';
 import { PainelInventario } from '../painel-inventario';
 import { PainelVida } from '../painel-vida';
 import {
@@ -98,6 +101,10 @@ export default async function PaginaMinhaFicha() {
     .filter((pericia) => pericia.valor !== 0)
     .sort((a, b) => b.valor - a.valor)
     .slice(0, 6);
+  const poderesComLimite = ficha.powers.filter((poder) => poder.uses.trim().length > 0).length;
+  const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
+  const unidadesEquipamento = ficha.inventory.reduce((total, item) => total + item.quantity, 0);
+  const totalArquetipos = ficha.archetypes.length + ficha.fightingStyles.length;
 
   return (
     <main className="pagina-dnd">
@@ -126,7 +133,7 @@ export default async function PaginaMinhaFicha() {
 
       <section className="painel-dnd resumo-combate" id="combate" aria-labelledby="titulo-combate">
         <div className="resumo-combate-topo">
-          <h2 id="titulo-combate">Modo combate</h2>
+          <h2 id="titulo-combate">Resumo de combate</h2>
           <span className="resumo-combate-nota">Visão rápida para a mesa</span>
         </div>
         <dl className="resumo-combate-recursos">
@@ -147,6 +154,15 @@ export default async function PaginaMinhaFicha() {
             <dd>{ficha.speed}</dd>
           </div>
         </dl>
+        <div className="barra-vida resumo-combate-vida">
+          <div className="rotulo-barra">
+            <span>Pontos de vida</span>
+            <span>{ficha.hitPoints.current} / {ficha.hitPoints.maximum}</span>
+          </div>
+          <div className="trilho-barra">
+            <span className="preenchimento-barra" style={{ width: `${porcentagemVida(ficha)}%` }} />
+          </div>
+        </div>
         <div className="resumo-combate-rodape">
           <ul className="resumo-combate-defesas" aria-label="Defesas">
             <li>
@@ -180,18 +196,57 @@ export default async function PaginaMinhaFicha() {
         </div>
       </section>
 
-      <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da ficha">
-        <a href="#combate">Combate</a>
-        <a href="#recursos">Recursos</a>
-        <a href="#atributos">Atributos</a>
-        <a href="#defesas">Defesas</a>
-        <a href="#pericias">Perícias</a>
-        <a href="#itens">Itens</a>
-        <a href="#poderes">Poderes</a>
-        <a href="#idiomas">Idiomas</a>
-        <a href="#historia">História</a>
-        <a href="#anotacoes">Anotações</a>
-      </nav>
+      <section className="painel-dnd resumo-ficha" id="resumo" aria-labelledby="titulo-resumo">
+        <div className="resumo-ficha-topo">
+          <h2 id="titulo-resumo">Resumo da ficha</h2>
+          <span className="resumo-ficha-nota">Visão rápida e atalhos</span>
+        </div>
+        <ul className="resumo-cartoes">
+          <li>
+            <a href="#poderes" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Habilidades e magias</span>
+              <strong>{ficha.powers.length}</strong>
+              <small>
+                {poderesComLimite > 0
+                  ? `${poderesComLimite} com limite de uso`
+                  : 'Nenhum limite registrado'}
+              </small>
+            </a>
+          </li>
+          <li>
+            <a href="#arquetipos" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Arquétipos e estilos</span>
+              <strong>{totalArquetipos}</strong>
+              <small>
+                {ficha.advantages.length === 1
+                  ? '1 vantagem'
+                  : `${ficha.advantages.length} vantagens`}
+              </small>
+            </a>
+          </li>
+          <li>
+            <a href="#equipamento" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Equipamento</span>
+              <strong>{itensEquipados}</strong>
+              <small>{itensEquipados === 1 ? 'item em uso' : 'itens em uso'}</small>
+            </a>
+          </li>
+          <li>
+            <a href="#inventario" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Inventário</span>
+              <strong>{ficha.inventory.length}</strong>
+              <small>{unidadesEquipamento} unidades no total</small>
+            </a>
+          </li>
+          <li>
+            <a href="#idiomas" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Idiomas</span>
+              <strong>{ficha.languages.length}</strong>
+              <small>{ficha.languages.slice(0, 3).join(' · ') || 'Nenhum registrado'}</small>
+            </a>
+          </li>
+        </ul>
+      </section>
 
       {pendenteEm && (
         <section className="painel-dnd destaque-notas" aria-labelledby="titulo-aprovacao">
@@ -213,179 +268,229 @@ export default async function PaginaMinhaFicha() {
         />
       )}
 
-      <section className="painel-dnd recursos-ficha" aria-labelledby="titulo-recursos" id="recursos">
-        <h2 id="titulo-recursos">Recursos</h2>
-        <dl className="grade-recursos">
-          <div className="recurso">
-            <dt>Classe de Armadura</dt>
-            <dd>{defesasTotais.ac}</dd>
-          </div>
-          <div className="recurso">
-            <dt>Pontos de Vida</dt>
-            <dd>{ficha.hitPoints.current}/{ficha.hitPoints.maximum}</dd>
-          </div>
-          <div className="recurso">
-            <dt>Iniciativa</dt>
-            <dd>{formatarBonus(ficha.initiative)}</dd>
-          </div>
-          <div className="recurso">
-            <dt>Deslocamento</dt>
-            <dd>{ficha.speed}</dd>
-          </div>
-        </dl>
-        <div className="barra-vida">
-          <div className="rotulo-barra">
-            <span>Pontos de vida</span>
-            <span>{ficha.hitPoints.current} / {ficha.hitPoints.maximum}</span>
-          </div>
-          <div className="trilho-barra">
-            <span className="preenchimento-barra" style={{ width: `${porcentagemVida(ficha)}%` }} />
-          </div>
-        </div>
-      </section>
+      <AbasFicha
+        abas={[
+          {
+            id: 'geral',
+            rotulo: 'Geral',
+            icone: '📜',
+            resumo: 'Atributos e perícias',
+            conteudo: (
+              <div className="ficha-grade">
+                <div className="coluna-ficha">
+                  <section className="painel-dnd" aria-labelledby="titulo-atributos" id="atributos">
+                    <h2 id="titulo-atributos">Atributos</h2>
+                    <dl className="grade-atributos">
+                      {atributos.map((atributo) => (
+                        <div key={atributo.chave} className="atributo">
+                          <dt>{atributo.sigla}</dt>
+                          <dd>{ficha.attributes[atributo.chave]}</dd>
+                          <span className="modificador" title={atributo.nome}>
+                            {formatarBonus(modificadorAtributo(ficha.attributes[atributo.chave]))}
+                          </span>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
 
-      <div className="ficha-grade">
-        <div className="coluna-ficha">
-          <section className="painel-dnd" aria-labelledby="titulo-atributos" id="atributos">
-            <h2 id="titulo-atributos">Atributos</h2>
-            <dl className="grade-atributos">
-              {atributos.map((atributo) => (
-                <div key={atributo.chave} className="atributo">
-                  <dt>{atributo.sigla}</dt>
-                  <dd>{ficha.attributes[atributo.chave]}</dd>
-                  <span className="modificador" title={atributo.nome}>
-                    {formatarBonus(modificadorAtributo(ficha.attributes[atributo.chave]))}
-                  </span>
+                  <section className="painel-dnd" aria-labelledby="titulo-testes">
+                    <h2 id="titulo-testes">Testes de resistência</h2>
+                    <ul className="lista-pericias">
+                      {atributos.map((atributo) => (
+                        <li key={atributo.chave} className="pericia">
+                          <Pontos preenchidos={ficha.savingThrows.includes(atributo.chave) ? 1 : 0} />
+                          <span className="nome">{atributo.nome}</span>
+                          <span className="attr">{atributo.sigla}</span>
+                          <span className="valor">{formatarBonus(bonusSalvaguarda(ficha, atributo.chave))}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+
+                  <section className="painel-dnd" aria-labelledby="titulo-defesas" id="defesas">
+                    <h2 id="titulo-defesas">Defesas</h2>
+                    <ul className="lista-pericias">
+                      {defesas.map((defesa) => {
+                        const [primeiro, segundo] = defesa.par;
+                        const modificador = Math.max(
+                          modificadorAtributo(ficha.attributes[primeiro]),
+                          modificadorAtributo(ficha.attributes[segundo]),
+                        );
+                        const detalhe =
+                          `Base ${ficha.defenseExtras.base} · ${parDefesa(defesa)} ${formatarBonus(modificador)}` +
+                          ` · ⌊nível/2⌋ +${Math.floor(ficha.level / 2)}` +
+                          ` · extra ${formatarBonus(ficha.defenseExtras[defesa.chave])}`;
+                        return (
+                          <li key={defesa.chave} className="pericia pericia-com-valor" title={detalhe}>
+                            <span className="valor">{defesasTotais[defesa.chave]}</span>
+                            <span className="nome">{defesa.nome}</span>
+                            <span className="attr">{parDefesa(defesa)}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                 </div>
-              ))}
-            </dl>
-          </section>
 
-          <section className="painel-dnd" aria-labelledby="titulo-testes">
-            <h2 id="titulo-testes">Testes de resistência</h2>
-            <ul className="lista-pericias">
-              {atributos.map((atributo) => (
-                <li key={atributo.chave} className="pericia">
-                  <Pontos preenchidos={ficha.savingThrows.includes(atributo.chave) ? 1 : 0} />
-                  <span className="nome">{atributo.nome}</span>
-                  <span className="attr">{atributo.sigla}</span>
-                  <span className="valor">{formatarBonus(bonusSalvaguarda(ficha, atributo.chave))}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="painel-dnd" aria-labelledby="titulo-defesas" id="defesas">
-            <h2 id="titulo-defesas">Defesas</h2>
-            <ul className="lista-pericias">
-              {defesas.map((defesa) => {
-                const [primeiro, segundo] = defesa.par;
-                const modificador = Math.max(
-                  modificadorAtributo(ficha.attributes[primeiro]),
-                  modificadorAtributo(ficha.attributes[segundo]),
-                );
-                const detalhe =
-                  `Base ${ficha.defenseExtras.base} · ${parDefesa(defesa)} ${formatarBonus(modificador)}` +
-                  ` · ⌊nível/2⌋ +${Math.floor(ficha.level / 2)}` +
-                  ` · extra ${formatarBonus(ficha.defenseExtras[defesa.chave])}`;
-                return (
-                  <li key={defesa.chave} className="pericia pericia-com-valor" title={detalhe}>
-                    <span className="valor">{defesasTotais[defesa.chave]}</span>
-                    <span className="nome">{defesa.nome}</span>
-                    <span className="attr">{parDefesa(defesa)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        </div>
-
-        <div className="coluna-ficha">
-          <section className="painel-dnd" aria-labelledby="titulo-pericias" id="pericias">
-            <h2 id="titulo-pericias">Perícias</h2>
-            <ul className="lista-pericias">
-              {listaPericias.map((pericia) => (
-                <li key={pericia.chave} className="pericia pericia-com-valor">
-                  <span className="valor">{formatarBonus(valorPericia(ficha, pericia.chave))}</span>
-                  <span className="nome">{pericia.nome}</span>
-                  <span className="attr">{siglaAtributo(pericia.atributo)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-
-        <section className="painel-dnd largo-ficha" aria-labelledby="titulo-poderes" id="poderes">
-          <h2 id="titulo-poderes">Magias, habilidades e poderes</h2>
-          {ficha.powers.length > 0 ? (
-            <ul className="lista-poderes">
-              {ficha.powers.map((poder, indice) => (
-                <li key={indice} className="poder-ficha">
-                  <div className="poder-cabecalho">
-                    <strong>{poder.name.trim() || 'Sem nome'}</strong>
-                    {poder.level !== null && <span className="poder-nivel">Nível {poder.level}</span>}
-                  </div>
-                  {poder.description.trim() && (
-                    <p className="texto-dnd texto-quebrado">{poder.description}</p>
+                <div className="coluna-ficha">
+                  <section className="painel-dnd" aria-labelledby="titulo-pericias" id="pericias">
+                    <h2 id="titulo-pericias">Perícias</h2>
+                    <ul className="lista-pericias">
+                      {listaPericias.map((pericia) => (
+                        <li key={pericia.chave} className="pericia pericia-com-valor">
+                          <span className="valor">{formatarBonus(valorPericia(ficha, pericia.chave))}</span>
+                          <span className="nome">{pericia.nome}</span>
+                          <span className="attr">{siglaAtributo(pericia.atributo)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'habilidades',
+            rotulo: 'Habilidades',
+            icone: '✨',
+            resumo: `${ficha.powers.length} ${ficha.powers.length === 1 ? 'poder' : 'poderes'}`,
+            conteudo: (
+              <div className="ficha-grade">
+                <section className="painel-dnd largo-ficha" aria-labelledby="titulo-poderes" id="poderes">
+                  <h2 id="titulo-poderes">Magias, habilidades e poderes</h2>
+                  {ficha.powers.length > 0 ? (
+                    <ListaPoderesFicha poderes={ficha.powers} />
+                  ) : (
+                    <div className="estado-vazio">
+                      <IconeVazio />
+                      <strong>Nada registrado.</strong>
+                      <span>Edite a ficha para adicionar magias, habilidades e poderes.</span>
+                    </div>
                   )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="estado-vazio">
-              <IconeVazio />
-              <strong>Nada registrado.</strong>
-              <span>Edite a ficha para adicionar magias, habilidades e poderes.</span>
-            </div>
-          )}
-        </section>
+                </section>
 
-        <section className="largo-ficha" id="itens">
-          <PainelInventario
-            itens={ficha.inventory}
-            podeEditar={Boolean(sessaoAoVivo)}
-            donoId={usuario.id}
-            sessaoId={sessaoAoVivo?.id ?? null}
-            titulo="Itens e equipamento"
-          />
-        </section>
+                <section className="painel-dnd largo-ficha" aria-labelledby="titulo-arquetipos" id="arquetipos">
+                  <h2 id="titulo-arquetipos">Arquétipos, estilos de luta e vantagens</h2>
+                  <div className="grade-talentos">
+                    <div className="grupo-talentos">
+                      <h3>Arquétipos</h3>
+                      {ficha.archetypes.length > 0 ? (
+                        <ul className="chips-ficha chips-talentos">
+                          {ficha.archetypes.map((arquetipo, indice) => (
+                            <li key={`${arquetipo}-${indice}`} className="chip-ficha">{arquetipo}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="texto-dnd resumo-vazio">Nenhum arquétipo registrado.</p>
+                      )}
+                    </div>
+                    <div className="grupo-talentos">
+                      <h3>Estilos de luta</h3>
+                      {ficha.fightingStyles.length > 0 ? (
+                        <ul className="chips-ficha chips-talentos">
+                          {ficha.fightingStyles.map((estilo, indice) => (
+                            <li key={`${estilo}-${indice}`} className="chip-ficha">{estilo}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="texto-dnd resumo-vazio">Nenhum estilo registrado.</p>
+                      )}
+                    </div>
+                    <div className="grupo-talentos">
+                      <h3>Vantagens</h3>
+                      {ficha.advantages.length > 0 ? (
+                        <ul className="chips-ficha chips-talentos">
+                          {ficha.advantages.map((vantagem, indice) => (
+                            <li key={`${vantagem}-${indice}`} className="chip-ficha">{vantagem}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="texto-dnd resumo-vazio">Nenhuma vantagem registrada.</p>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            ),
+          },
+          {
+            id: 'equipamento',
+            rotulo: 'Equipamento',
+            icone: '🛡️',
+            resumo: `${itensEquipados} em uso`,
+            conteudo: (
+              <PainelEquipamento
+                itens={ficha.inventory}
+                sessaoId={sessaoAoVivo?.id ?? null}
+                donoId={usuario.id}
+              />
+            ),
+          },
+          {
+            id: 'inventario',
+            rotulo: 'Inventário',
+            icone: '🎒',
+            resumo: `${ficha.inventory.length} ${ficha.inventory.length === 1 ? 'item' : 'itens'}`,
+            conteudo: (
+              <div id="inventario">
+                <PainelInventario
+                  itens={ficha.inventory}
+                  podeEditar={Boolean(sessaoAoVivo)}
+                  donoId={usuario.id}
+                  sessaoId={sessaoAoVivo?.id ?? null}
+                  titulo="Inventário"
+                  descricao="Todos os itens do personagem. Marque como equipado o que estiver em uso; o que está equipado aparece também na aba Equipamento. Durante a sessão, você e o mestre podem alterar a lista sem aprovação da ficha."
+                />
+              </div>
+            ),
+          },
+          {
+            id: 'historia',
+            rotulo: 'História',
+            icone: '📖',
+            resumo: `${ficha.languages.length} ${ficha.languages.length === 1 ? 'idioma' : 'idiomas'}`,
+            conteudo: (
+              <div className="ficha-grade">
+                <section className="painel-dnd largo-ficha" aria-labelledby="titulo-idiomas" id="idiomas">
+                  <h2 id="titulo-idiomas">Idiomas</h2>
+                  {ficha.languages.length > 0 ? (
+                    <ul className="chips-ficha">
+                      {ficha.languages.map((idioma, indice) => (
+                        <li key={`${idioma}-${indice}`} className="chip-ficha">{idioma}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="estado-vazio">
+                      <IconeVazio />
+                      <strong>Nenhum idioma registrado.</strong>
+                      <span>Edite a ficha para adicionar idiomas.</span>
+                    </div>
+                  )}
+                </section>
 
-        <section className="painel-dnd largo-ficha" aria-labelledby="titulo-idiomas" id="idiomas">
-          <h2 id="titulo-idiomas">Idiomas</h2>
-          {ficha.languages.length > 0 ? (
-            <ul className="chips-ficha">
-              {ficha.languages.map((idioma, indice) => (
-                <li key={`${idioma}-${indice}`} className="chip-ficha">{idioma}</li>
-              ))}
-            </ul>
-          ) : (
-            <div className="estado-vazio">
-              <IconeVazio />
-              <strong>Nenhum idioma registrado.</strong>
-              <span>Edite a ficha para adicionar idiomas.</span>
-            </div>
-          )}
-        </section>
+                <section className="painel-dnd largo-ficha" aria-labelledby="titulo-historia" id="historia">
+                  <h2 id="titulo-historia">História do personagem</h2>
+                  {ficha.history.trim() ? (
+                    <p className="texto-dnd texto-quebrado">{ficha.history}</p>
+                  ) : (
+                    <div className="estado-vazio">
+                      <IconeVazio />
+                      <strong>Nada registrado.</strong>
+                      <span>Edite a ficha para contar a história do personagem.</span>
+                    </div>
+                  )}
+                </section>
 
-        <section className="painel-dnd largo-ficha" aria-labelledby="titulo-historia" id="historia">
-          <h2 id="titulo-historia">História do personagem</h2>
-          {ficha.history.trim() ? (
-            <p className="texto-dnd texto-quebrado">{ficha.history}</p>
-          ) : (
-            <div className="estado-vazio">
-              <IconeVazio />
-              <strong>Nada registrado.</strong>
-              <span>Edite a ficha para contar a história do personagem.</span>
-            </div>
-          )}
-        </section>
-
-        <section className="painel-dnd largo-ficha" aria-labelledby="titulo-observacoes" id="anotacoes">
-          <h2 id="titulo-observacoes">Anotações</h2>
-          <FormularioAnotacoes notas={ficha.notes} />
-          <p className="texto-dnd texto-quebrado anotacoes-impressao">{ficha.notes.trim() || 'Sem anotações.'}</p>
-        </section>
-      </div>
+                <section className="painel-dnd largo-ficha" aria-labelledby="titulo-observacoes" id="anotacoes">
+                  <h2 id="titulo-observacoes">Anotações</h2>
+                  <FormularioAnotacoes notas={ficha.notes} />
+                  <p className="texto-dnd texto-quebrado anotacoes-impressao">{ficha.notes.trim() || 'Sem anotações.'}</p>
+                </section>
+              </div>
+            ),
+          },
+        ]}
+      />
     </main>
   );
 }

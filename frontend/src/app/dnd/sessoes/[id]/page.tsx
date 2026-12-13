@@ -4,10 +4,11 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { encerrarSessao, iniciarSessao, vincularAventura } from '../../acoes-sessoes';
-import { normalizarConteudo, type CronometroSessao, type IniciativaMesa, type LinhaMesa, type MapaCombate, type MapaXp, type Mensagem, type Rolagem } from '../../dados-ficha';
+import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type IniciativaMesa, type LinhaMesa, type MapaCombate, type MapaXp, type Mensagem, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
 import { ChatMesa } from '../../chat-mesa';
 import { FormularioConvite } from '../../formulario-convite';
 import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
+import { GaleriaSessao } from '../../galeria-sessao';
 import { MapaCombate as MapaDoCombate } from '../../mapa-combate';
 import { NotasMesa } from '../../notas-mesa';
 import { PainelIniciativa } from '../../painel-iniciativa';
@@ -42,6 +43,8 @@ type DetalheSessao = {
   messages: Mensagem[];
   combatMap: MapaCombate | null;
   timer: CronometroSessao | null;
+  images: ImagemSessao[];
+  projection: ProjecaoSessao | null;
 };
 
 type ResumoAventura = { id: string; name: string };
@@ -165,6 +168,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da sessão">
         {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && <a href="#cronometro">Tempo</a>}
         <a href="#notas">Notas</a>
+        <a href="#galeria">Imagens</a>
         {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
         {(sessao.status === 'active' || sessao.initiative) && <a href="#iniciativa">Iniciativa</a>}
         {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
@@ -203,6 +207,15 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
 
       <div id="notas">
         <NotasMesa sessaoId={sessao.id} isOwner={sessao.isOwner} notes={sessao.notes} />
+      </div>
+
+      <div id="galeria">
+        <GaleriaSessao
+          sessaoId={sessao.id}
+          isOwner={sessao.isOwner}
+          imagens={sessao.images ?? []}
+          projecao={sessao.projection ?? null}
+        />
       </div>
 
       <div className={`mesa-ao-vivo ${sessao.status === 'active' ? 'em-andamento' : ''}`}>
