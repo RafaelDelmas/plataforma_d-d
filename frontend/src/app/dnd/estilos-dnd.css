@@ -3906,9 +3906,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 .editor-mapa-dica-atalho { margin: .75rem 0 0; color: var(--dnd-texto-suave); font-size: .72rem; }
 .editor-mapa-salvar {
   grid-area: salvar;
-  position: sticky;
-  bottom: .75rem;
-  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
@@ -3916,8 +3913,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   border: 1px solid var(--dnd-borda);
   border-radius: 12px;
   background: rgb(26 23 36 / .93);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 @media (max-width: 70rem) {
   .editor-mapa-painel {

@@ -431,7 +431,8 @@ export function EditorMapaPessoal({
     const aoRolar = (evento: WheelEvent) => {
       evento.preventDefault();
       if (evento.ctrlKey || evento.metaKey) {
-        const direcao = evento.deltaY > 0 ? -0.2 : 0.2;
+        // Roda para baixo aproxima (aumenta o zoom); para cima afasta.
+        const direcao = evento.deltaY > 0 ? 0.2 : -0.2;
         setZoom((z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z + direcao)));
       } else {
         setPanY((p) => p + evento.deltaY);
