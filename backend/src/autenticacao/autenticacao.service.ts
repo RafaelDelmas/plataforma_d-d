@@ -155,4 +155,16 @@ export class ServicoAutenticacao {
     if (!conta) throw new NotFoundException('Usuário não encontrado.');
     return conta;
   }
+
+  async definirSenha(usuarioId: string, password: string) {
+    if (!isUUID(usuarioId)) throw new NotFoundException('Usuário não encontrado.');
+    const hashSenha = await gerarHashSenha(password);
+    const [conta] = await this.servicoBanco.banco
+      .update(usuarios)
+      .set({ hashSenha })
+      .where(eq(usuarios.id, usuarioId))
+      .returning(camposPublicosUsuario);
+    if (!conta) throw new NotFoundException('Usuário não encontrado.');
+    return conta;
+  }
 }

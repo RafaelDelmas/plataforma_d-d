@@ -60,6 +60,7 @@ services:
     build: ./frontend
     environment:
       API_URL: http://backend:3001/api
+      SOCKET_URL: ${SOCKET_URL:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"

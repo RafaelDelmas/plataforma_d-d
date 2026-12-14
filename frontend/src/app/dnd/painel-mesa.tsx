@@ -60,7 +60,9 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
   const [estadoXp, conceder, xpPendente] = useActionState(concederXp, estadoInicial);
   const [estadoZerar, zerar, zerarPendente] = useActionState(limparXp, estadoInicial);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
   useEffect(() => setLinhas(board), [board]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
   useEffect(() => setTotais(xp ?? {}), [xp]);
 
   useEffect(() => {
@@ -123,7 +125,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
       {linhas.map((linha) => {
         const semFolha = linha.maximum <= 0;
         const podeVida = isOwner || linha.userId === usuarioId;
-        const podeCondicionar = isOwner || linha.userId === usuarioId;
+        const podeCondicionar = isOwner;
         const percentual = semFolha ? 0 : Math.min(100, Math.max(0, Math.round((linha.current / linha.maximum) * 100)));
 
         return (
@@ -195,7 +197,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
               {linha.conditions.map((condicao) => (
                 <span key={condicao.id} className="chip-condicao">
                   {condicao.text}
-                  {(isOwner || condicao.createdBy === usuarioId) && (
+                  {isOwner && (
                     <form action={remover}>
                       <input type="hidden" name="sessaoId" value={sessaoId} />
                       <input type="hidden" name="condicaoId" value={condicao.id} />

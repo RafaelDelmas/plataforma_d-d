@@ -5,6 +5,7 @@ import { exigirUsuario, obterTokenSessao, type Usuario } from '../../infraestrut
 import { Navegacao } from '../navegacao';
 import { Rodape } from '../rodape';
 import { alternarMestre } from './acoes';
+import { FormularioSenhaUsuario } from './formulario-senha';
 import { FormularioUsuario } from './formulario-usuario';
 
 export const metadata: Metadata = { title: 'Administração | Plataforma Jogos' };
@@ -51,6 +52,7 @@ export default async function PaginaAdmin() {
                       </button>
                     </form>
                   )}
+                  <FormularioSenhaUsuario usuarioId={conta.id} nome={conta.name} />
                 </li>
               ))}
             </ul>

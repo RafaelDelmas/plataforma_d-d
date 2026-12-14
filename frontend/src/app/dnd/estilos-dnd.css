@@ -3612,6 +3612,55 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 
 .mesa-ao-vivo > [id] { scroll-margin-top: 8rem; }
+
+/* ---------- Layout da sessão (mestre desktop, jogador mobile) ---------- */
+.sessao-grade { display: block; }
+.sessao-lateral .painel-dnd { margin-bottom: 1rem; }
+.sessao-lateral .painel-dnd:last-child { margin-bottom: 0; }
+
+.status-tempo-real {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-size: .78rem;
+  font-weight: 650;
+}
+.status-tempo-real .ponto-status {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 999px;
+  background: var(--dnd-texto-suave);
+}
+.status-tempo-real.conectado { color: #8fe0ae; }
+.status-tempo-real.conectado .ponto-status { background: #56c882; }
+.status-tempo-real.conectando { color: var(--dnd-ouro-claro); }
+.status-tempo-real.conectando .ponto-status { background: var(--dnd-ouro); animation: pulso-ao-vivo 1.8s infinite; }
+.status-tempo-real.desconectado,
+.status-tempo-real.erro { color: #f0a8a8; }
+.status-tempo-real.desconectado .ponto-status,
+.status-tempo-real.erro .ponto-status { background: #d96a6a; }
+
+@media (min-width: 70rem) {
+  .pagina-dnd.pagina-sessao-mestre { width: min(100% - 2rem, 94rem); }
+  .pagina-sessao-mestre .sessao-grade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  .pagina-sessao-mestre .sessao-principal,
+  .pagina-sessao-mestre .sessao-lateral { min-width: 0; }
+  .pagina-sessao-mestre .sessao-lateral {
+    position: sticky;
+    top: 5.5rem;
+    max-height: calc(100dvh - 6.5rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .pagina-sessao-mestre .sessao-perigo { grid-column: 1 / -1; margin-top: 1.25rem; }
+  .pagina-sessao-mestre .atalhos-sessao-mobile { display: none; }
+}
+
 @media (min-width: 70rem) {
   .mesa-ao-vivo.em-andamento {
     display: grid;

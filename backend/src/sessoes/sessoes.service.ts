@@ -429,45 +429,14 @@ export class ServicoSessoes {
   }
 
   async criarCondicao(chamadorId: string, sessaoId: string, dados: CondicaoDto) {
-    if (!isUUID(sessaoId)) throw new NotFoundException('Sessão não encontrada.');
-    const [sessao] = await this.servicoBanco.banco
-      .select({ id: sessoesJogo.id, ownerId: sessoesJogo.donoId })
-      .from(sessoesJogo)
-      .where(eq(sessoesJogo.id, sessaoId))
-      .limit(1);
-    if (!sessao) throw new NotFoundException('Sessão não encontrada.');
+    await this.exigirDono(chamadorId, sessaoId);
 
-    const souDono = sessao.ownerId === chamadorId;
     const texto = dados.text.trim();
     if (!texto) throw new ConflictException('Informe o texto da condição.');
 
-    if (souDono) {
-      if (dados.userId !== sessao.ownerId) {
-        const [membro] = await this.servicoBanco.banco
-          .select({ id: convites.id })
-          .from(convites)
-          .where(and(
-            eq(convites.sessaoId, sessaoId),
-            eq(convites.usuarioId, dados.userId),
-            eq(convites.status, 'accepted'),
-          ))
-          .limit(1);
-        if (!membro) throw new NotFoundException('Este usuário não participa da sessão.');
-      }
-    } else {
-      if (dados.userId !== chamadorId) {
-        throw new ForbiddenException('Você só pode aplicar condições em si mesmo.');
-      }
-      const [participacao] = await this.servicoBanco.banco
-        .select({ id: convites.id })
-        .from(convites)
-        .where(and(
-          eq(convites.sessaoId, sessaoId),
-          eq(convites.usuarioId, chamadorId),
-          eq(convites.status, 'accepted'),
-        ))
-        .limit(1);
-      if (!participacao) throw new ForbiddenException('Você não participa desta sessão.');
+    const participantes = await this.participantesIds(sessaoId);
+    if (!participantes.includes(dados.userId)) {
+      throw new NotFoundException('Este usuário não participa da sessão.');
     }
 
     const [condicao] = await this.servicoBanco.banco
@@ -480,25 +449,15 @@ export class ServicoSessoes {
   }
 
   async removerCondicao(chamadorId: string, sessaoId: string, condicaoId: string) {
+    await this.exigirDono(chamadorId, sessaoId);
     if (!isUUID(condicaoId)) throw new NotFoundException('Condição não encontrada.');
+
     const [condicao] = await this.servicoBanco.banco
       .select()
       .from(condicoes)
       .where(eq(condicoes.id, condicaoId))
       .limit(1);
     if (!condicao || condicao.sessaoId !== sessaoId) throw new NotFoundException('Condição não encontrada.');
-
-    const [sessao] = await this.servicoBanco.banco
-      .select({ id: sessoesJogo.id, ownerId: sessoesJogo.donoId })
-      .from(sessoesJogo)
-      .where(eq(sessoesJogo.id, condicao.sessaoId))
-      .limit(1);
-    if (!sessao) throw new NotFoundException('Sessão não encontrada.');
-
-    const souDono = sessao.ownerId === chamadorId;
-    if (!souDono && condicao.criadoPor !== chamadorId) {
-      throw new ForbiddenException('Apenas o mestre ou quem aplicou pode remover esta condição.');
-    }
 
     await this.servicoBanco.banco.delete(condicoes).where(eq(condicoes.id, condicaoId));
     await this.publicarParaSessao(sessaoId, 'mesa:condicao-removida', {

@@ -316,6 +316,22 @@ li span { overflow-wrap: anywhere; }
   letter-spacing: .03em;
 }
 
+.alterar-senha { flex-basis: 100%; }
+.alterar-senha > summary {
+  cursor: pointer;
+  color: var(--accent-escuro);
+  font-size: .85rem;
+  font-weight: 650;
+}
+.formulario-senha-admin {
+  margin-top: .55rem;
+  padding: .8rem;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  background: #fbfcfa;
+}
+.formulario-senha-admin button { min-height: 2.5rem; }
+
 .rodape {
   margin-top: 2.5rem;
   padding-top: 1.1rem;

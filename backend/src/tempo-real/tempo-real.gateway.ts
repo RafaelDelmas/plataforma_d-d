@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { SubscribeMessage, WebSocketGateway, type GatewayMetadata, type OnGatewayConnection, type OnGatewayInit } from '@nestjs/websockets';
 import { ServicoAutenticacao } from '../autenticacao/autenticacao.service.js';
-import { canalTempoReal, nomeCookieSessao, origensTempoReal } from './tempo-real.config.js';
+import { canalTempoReal, nomeCookieSessao, origemPermitida } from './tempo-real.config.js';
 import { AutenticarTempoReal } from './tempo-real.guard.js';
 import { salaDoUsuario, ServicoTempoReal } from './tempo-real.service.js';
 import type { ConexaoTempoReal, NamespaceTempoReal } from './tempo-real.tipos.js';
@@ -15,7 +15,8 @@ function lerToken(conexao: ConexaoTempoReal) {
   if (tokenBearer) return tokenBearer;
 
   const origem = cabecalhos.origin;
-  const origemVerificada = origem ? origensTempoReal.includes(origem) : cabecalhos['sec-fetch-site'] === 'same-origin';
+  const host = (cabecalhos['x-forwarded-host'] as string | undefined) ?? cabecalhos.host;
+  const origemVerificada = origemPermitida(origem, host);
   if (!origemVerificada) return undefined;
 
   const prefixo = `${nomeCookieSessao}=`;
@@ -30,10 +31,10 @@ function lerToken(conexao: ConexaoTempoReal) {
   namespace: canalTempoReal,
   path: '/socket.io',
   serveClient: false,
-  cors: { origin: origensTempoReal, credentials: true },
+  cors: { origin: true, credentials: true },
   allowRequest: (requisicao: IncomingMessage, concluir) => {
-    const origem = requisicao.headers.origin;
-    concluir(null, !origem || origensTempoReal.includes(origem));
+    const host = (requisicao.headers['x-forwarded-host'] as string | undefined) ?? requisicao.headers.host;
+    concluir(null, origemPermitida(requisicao.headers.origin, host));
   },
 })
 export class GatewayTempoReal implements OnGatewayInit<NamespaceTempoReal>, OnGatewayConnection<ConexaoTempoReal> {

@@ -89,3 +89,14 @@ if (!segredo || !senha) {
 process.env.JWT_SECRET = segredo;
 process.env.ADMIN_EMAIL = valorBackend('ADMIN_EMAIL') || 'admin@example.com';
 process.env.ADMIN_PASSWORD = senha;
+
+// O Socket.IO é opcional, mas no desenvolvimento local ele deve herdar a
+// configuração do .env da raiz (o mesmo arquivo usado pelo Compose).
+const socketHabilitado = valorBackend('SOCKET_IO_HABILITADO') ?? ambienteCompose.SOCKET_IO_HABILITADO;
+if (socketHabilitado !== undefined) process.env.SOCKET_IO_HABILITADO = socketHabilitado;
+
+const origensSocket = valorBackend('SOCKET_IO_ORIGENS') || ambienteCompose.SOCKET_IO_ORIGENS;
+if (origensSocket) process.env.SOCKET_IO_ORIGENS = origensSocket;
+
+const cookieSeguro = valorBackend('COOKIE_SECURE') ?? ambienteCompose.COOKIE_SECURE;
+if (cookieSeguro !== undefined) process.env.COOKIE_SECURE = cookieSeguro;

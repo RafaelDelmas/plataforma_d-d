@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useActionState, useState } from 'react';
-import { atualizarVida, aplicarCondicao, removerCondicao, type EstadoMesa } from './acoes-tempo-real';
+import { atualizarVida, type EstadoMesa } from './acoes-tempo-real';
 import type { Condicao } from './dados-ficha';
 import { useSocketMesa, type EventoCondicaoAdicionada, type EventoCondicaoRemovida, type EventoVida } from './tempo-real/conexao';
 
@@ -19,17 +19,13 @@ export function PainelVida({ sessaoId, sessaoNome, usuarioId, vida, condicoes }:
   const socket = useSocketMesa();
   const [atual, setAtual] = useState(vida);
   const [lista, setLista] = useState(condicoes);
-  const [texto, setTexto] = useState('');
 
   const [estadoVida, enviarVida, vidaPendente] = useActionState(atualizarVida, estadoInicial);
-  const [estadoCondicao, enviarCondicao, condicaoPendente] = useActionState(aplicarCondicao, estadoInicial);
-  const [estadoRemocao, remover, remocaoPendente] = useActionState(removerCondicao, estadoInicial);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
   useEffect(() => setAtual(vida), [vida]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
   useEffect(() => setLista(condicoes), [condicoes]);
-  useEffect(() => {
-    if (estadoCondicao.situacao === 'sucesso') setTexto('');
-  }, [estadoCondicao]);
 
   useEffect(() => {
     if (!socket) return;
@@ -133,42 +129,12 @@ export function PainelVida({ sessaoId, sessaoNome, usuarioId, vida, condicoes }:
         {lista.map((condicao) => (
           <span key={condicao.id} className="chip-condicao">
             {condicao.text}
-            <form action={remover}>
-              <input type="hidden" name="sessaoId" value={sessaoId} />
-              <input type="hidden" name="condicaoId" value={condicao.id} />
-              <button
-                type="submit"
-                disabled={remocaoPendente}
-                aria-label={`Remover condição ${condicao.text}`}
-              >
-                ×
-              </button>
-            </form>
           </span>
         ))}
       </div>
-
-      <form action={enviarCondicao} className="formulario-condicao">
-        <input type="hidden" name="sessaoId" value={sessaoId} />
-        <input type="hidden" name="usuarioId" value={usuarioId} />
-        <input
-          name="text"
-          maxLength={200}
-          placeholder="Ex.: envenenado"
-          required
-          value={texto}
-          onChange={(evento) => setTexto(evento.target.value)}
-        />
-        <button type="submit" className="botao-dnd" disabled={condicaoPendente}>
-          Aplicar
-        </button>
-      </form>
-      {estadoCondicao.mensagem && (
-        <p className={`aviso ${estadoCondicao.situacao}`} aria-live="polite">{estadoCondicao.mensagem}</p>
-      )}
-      {estadoRemocao.mensagem && (
-        <p className={`aviso ${estadoRemocao.situacao}`} aria-live="polite">{estadoRemocao.mensagem}</p>
-      )}
+      <p className="ajuda-campo">
+        O mestre aplica e remove as condições da mesa.
+      </p>
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { fileURLToPath } from 'node:url';
 import { criarConexaoBanco } from './banco/cliente.js';
 import { ModuloAplicacao } from './aplicacao.module.js';
+import { origensTempoReal, tempoRealHabilitado } from './tempo-real/tempo-real.config.js';
 
 // Aplica as migrações pendentes do Drizzle e garante o primeiro administrador.
 // Com o Postgres recém-criado, a primeira conexão pode falhar; tenta algumas vezes.
@@ -35,6 +36,8 @@ await aplicarMigracoes();
 console.log('[BOOT] ADMIN_EMAIL definido:', !!process.env.ADMIN_EMAIL);
 console.log('[BOOT] ADMIN_PASSWORD definido:', !!process.env.ADMIN_PASSWORD);
 console.log('[BOOT] JWT_SECRET definido:', !!process.env.JWT_SECRET);
+console.log('[BOOT] Socket.IO habilitado:', tempoRealHabilitado);
+if (tempoRealHabilitado) console.log('[BOOT] Socket.IO origens permitidas:', origensTempoReal.join(', '));
 try {
   await (await import('./autenticacao/inicializar-admin.js'));
   console.log('[BOOT] Verificação de administrador concluída.');

@@ -15,6 +15,7 @@ import { PainelIniciativa } from '../../painel-iniciativa';
 import { PainelCronometro } from '../../painel-cronometro';
 import { PainelMesa } from '../../painel-mesa';
 import { PainelRolagens } from '../../painel-rolagens';
+import { StatusTempoReal } from '../../status-tempo-real';
 
 export const metadata: Metadata = { title: 'Sessão | D&D' };
 
@@ -130,7 +131,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
   ];
 
   return (
-    <main className="pagina-dnd">
+    <main className={`pagina-dnd ${sessao.isOwner ? 'pagina-sessao-mestre' : 'pagina-sessao-jogador'}`}>
       <header className={`cabecalho-ficha cabecalho-sessao ${sessao.status}`}>
         <div className="identidade-ficha">
           <p className="rotulo-dnd">Sessão</p>
@@ -160,6 +161,9 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
                 'Sem aventura vinculada'
               )}
             </li>
+            <li className="chip-ficha chip-tempo-real">
+              <StatusTempoReal />
+            </li>
           </ul>
         </div>
         <Link href="/dnd/sessoes" className="botao-dnd-secundario cabecalho-acao">Voltar</Link>
@@ -175,6 +179,9 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
         {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}
         <a href="#chat">Chat</a>
       </nav>
+
+      <div className="sessao-grade">
+        <div className="sessao-principal">
 
       {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && (
         <PainelCronometro
@@ -328,6 +335,10 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
         </section>
       )}
 
+        </div>
+
+        <aside className="sessao-lateral" aria-label="Jogadores e convites da sessão">
+
       <section className="painel-dnd" aria-labelledby="titulo-membros">
         <h2 id="titulo-membros">
           Jogadores
@@ -381,8 +392,10 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
         </section>
       )}
 
-      {sessao.isOwner && (
-        <section className="painel-dnd zona-perigo" aria-labelledby="titulo-excluir-sessao">
+        </aside>
+
+        {sessao.isOwner && (
+          <section className="painel-dnd zona-perigo sessao-perigo" aria-labelledby="titulo-excluir-sessao">
           <h2 id="titulo-excluir-sessao">Excluir sessão</h2>
           <p className="texto-dnd">
             {sessao.status === 'finished'
@@ -397,6 +410,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
           </div>
         </section>
       )}
+      </div>
     </main>
   );
 }

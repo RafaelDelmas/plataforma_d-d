@@ -36,3 +36,9 @@ export class DefinirMestreDto {
   @IsBoolean()
   isMaster!: boolean;
 }
+
+export class DefinirSenhaDto {
+  @IsString()
+  @Length(6, 128)
+  password!: string;
+}

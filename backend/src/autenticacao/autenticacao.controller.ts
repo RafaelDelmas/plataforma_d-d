@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { ServicoAutenticacao } from './autenticacao.service.js';
-import { CriarUsuarioDto, DefinirMestreDto, LoginDto } from './credenciais.dto.js';
+import { CriarUsuarioDto, DefinirMestreDto, DefinirSenhaDto, LoginDto } from './credenciais.dto.js';
 import { RotaPublica, SessaoAtual, SomenteAdmin, type SessaoAtiva } from './sessao.js';
 
 @Controller('auth')
@@ -51,5 +51,11 @@ export class ControladorUsuariosAdmin {
   @Header('Cache-Control', 'no-store')
   definirMestre(@Param('id') id: string, @Body() dados: DefinirMestreDto) {
     return this.autenticacao.definirMestre(id, dados.isMaster);
+  }
+
+  @Patch(':id/password')
+  @Header('Cache-Control', 'no-store')
+  definirSenha(@Param('id') id: string, @Body() dados: DefinirSenhaDto) {
+    return this.autenticacao.definirSenha(id, dados.password);
   }
 }
