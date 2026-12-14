@@ -184,6 +184,14 @@ export default async function PaginaAventura({
           <p className="introducao-dnd">Atualizada em {formatarDataHora(aventura.updatedAt)}.</p>
         </div>
         <div className="acoes-editor">
+          <a
+            href={`/api/aventuras/${aventura.id}/exportar`}
+            className="botao-dnd-secundario"
+            title="Baixa um ZIP com os textos em HTML, os mapas em JSON, as imagens e um Excel com fichas, criaturas, entidades e itens."
+            download
+          >
+            Baixar aventura (.zip)
+          </a>
           <form action={duplicarAventura}>
             <input type="hidden" name="aventuraId" value={aventura.id} />
             <button

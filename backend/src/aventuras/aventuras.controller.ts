@@ -75,6 +75,17 @@ export class ControladorAventuras {
     return this.aventuras.duplicar(sessao.usuario.id, id, dados);
   }
 
+  @Get(':id/export')
+  @Header('Cache-Control', 'private, no-store')
+  async exportar(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    const { nomeArquivo, conteudo } = await this.aventuras.exportarZip(sessao.usuario.id, id);
+    return new StreamableFile(conteudo, {
+      type: 'application/zip',
+      length: conteudo.length,
+      disposition: `attachment; filename="${nomeArquivo}"`,
+    });
+  }
+
   @Post(':id/items')
   @Header('Cache-Control', 'no-store')
   criarTexto(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: CriarItemTextoDto) {

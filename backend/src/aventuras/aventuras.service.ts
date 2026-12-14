@@ -16,6 +16,14 @@ import { aventuras, criaturasBestiario, entidadesAventura, fichasNpc, itensAvent
 import { ServicoS3 } from '../armazenamento/s3.service.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
 import { ITENS_CATALOGO_PADRAO } from './itens-padrao.js';
+import {
+  montarZipAventura,
+  type CriaturaExportacao,
+  type ImagemExportacao,
+  type MapaExportacao,
+  type NpcExportacao,
+  type TextoExportacao,
+} from './aventuras.exportacao.js';
 import type {
   CriarAventuraDto,
   CriarItemTextoDto,
@@ -376,6 +384,164 @@ export class ServicoAventuras {
     ]);
 
     return { items, maps, entities, npcs, creatures };
+  }
+
+  /**
+   * Exporta a aventura em um ZIP: HTML dos textos, JSON dos mapas, imagens e
+   * uma planilha Excel com NPCs/fichas, criaturas, entidades, itens etc.
+   */
+  async exportarZip(usuarioId: string, aventuraId: string) {
+    const aventura = await this.exigirDono(usuarioId, aventuraId);
+    const { banco } = this.servicoBanco;
+
+    const [
+      pastasTexto,
+      itens,
+      pastasMapa,
+      mapas,
+      npcs,
+      criaturas,
+      entidades,
+      catalogo,
+    ] = await Promise.all([
+      banco
+        .select({ id: pastasTextoAventura.id, name: pastasTextoAventura.nome })
+        .from(pastasTextoAventura)
+        .where(eq(pastasTextoAventura.aventuraId, aventuraId))
+        .orderBy(pastasTextoAventura.nome),
+      banco
+        .select({
+          id: itensAventura.id,
+          type: itensAventura.tipo,
+          title: itensAventura.titulo,
+          folderId: itensAventura.pastaId,
+          content: itensAventura.conteudoHtml,
+          updatedAt: itensAventura.atualizadoEm,
+        })
+        .from(itensAventura)
+        .where(eq(itensAventura.aventuraId, aventuraId))
+        .orderBy(itensAventura.titulo),
+      banco
+        .select({ id: pastasMapaAventura.id, name: pastasMapaAventura.nome })
+        .from(pastasMapaAventura)
+        .where(eq(pastasMapaAventura.aventuraId, aventuraId))
+        .orderBy(pastasMapaAventura.nome),
+      banco
+        .select({
+          id: mapasAventura.id,
+          name: mapasAventura.nome,
+          folderId: mapasAventura.pastaId,
+          width: mapasAventura.largura,
+          height: mapasAventura.altura,
+          elementCount: mapasAventura.elementCount,
+          filePath: mapasAventura.arquivo,
+          updatedAt: mapasAventura.atualizadoEm,
+        })
+        .from(mapasAventura)
+        .where(eq(mapasAventura.aventuraId, aventuraId))
+        .orderBy(mapasAventura.nome),
+      banco
+        .select({
+          id: fichasNpc.id,
+          name: fichasNpc.nome,
+          kind: fichasNpc.tipo,
+          content: fichasNpc.conteudo,
+        })
+        .from(npcsAventura)
+        .innerJoin(fichasNpc, eq(npcsAventura.npcId, fichasNpc.id))
+        .where(eq(npcsAventura.aventuraId, aventuraId))
+        .orderBy(fichasNpc.nome),
+      banco
+        .select({
+          name: criaturasBestiario.nome,
+          category: criaturasBestiario.categoria,
+          cr: criaturasBestiario.cr,
+          ca: criaturasBestiario.ca,
+          hp: criaturasBestiario.hp,
+          attack: criaturasBestiario.ataque,
+          note: criaturasBestiario.nota,
+        })
+        .from(criaturasBestiario)
+        .orderBy(criaturasBestiario.categoria, criaturasBestiario.nome),
+      this.listarEntidades(usuarioId, aventuraId),
+      this.listarItensCatalogo(usuarioId, aventuraId),
+    ]);
+
+    const textos: TextoExportacao[] = itens
+      .filter((item) => item.type === 'text')
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        folderId: item.folderId,
+        content: item.content ?? '',
+        updatedAt: item.updatedAt,
+      }));
+
+    const mapasExportacao: MapaExportacao[] = [];
+    for (const mapa of mapas) {
+      let json = '';
+      try {
+        json = await readFile(this.resolverLocal(mapa.filePath), 'utf-8');
+        JSON.parse(json);
+      } catch {
+        json = JSON.stringify({ versao: 2, chao: {}, elements: [] }, null, 2);
+      }
+      mapasExportacao.push({
+        id: mapa.id,
+        name: mapa.name,
+        folderId: mapa.folderId,
+        width: mapa.width,
+        height: mapa.height,
+        elementCount: mapa.elementCount,
+        updatedAt: mapa.updatedAt,
+        json,
+      });
+    }
+
+    const imagens: ImagemExportacao[] = [];
+    for (const item of itens.filter((item) => item.type === 'image')) {
+      try {
+        const imagem = await this.obterImagem(usuarioId, aventuraId, item.id);
+        imagens.push({ title: item.title, mime: imagem.tipo, data: imagem.dados });
+      } catch {
+        // Imagem ausente (arquivo removido ou S3 indisponível): o ZIP continua.
+      }
+    }
+
+    const { nomeArquivo, conteudo } = await montarZipAventura({
+      aventura: {
+        id: aventura.id,
+        name: aventura.nome,
+        createdAt: aventura.criadoEm,
+        updatedAt: aventura.atualizadoEm,
+      },
+      pastasTexto,
+      textos,
+      pastasMapa,
+      mapas: mapasExportacao,
+      npcs: npcs as NpcExportacao[],
+      criaturas: criaturas as CriaturaExportacao[],
+      entidades: entidades.map((entidade) => ({
+        name: entidade.name,
+        category: entidade.category,
+        cr: entidade.cr,
+        ca: entidade.ca,
+        hp: entidade.hp,
+        attack: entidade.attack,
+        note: entidade.note,
+      })),
+      catalogo: catalogo.map((item) => ({
+        name: item.name,
+        category: item.category,
+        description: item.description,
+        damage: item.damage,
+        defense: item.defense,
+        value: item.value,
+        icon: item.icon,
+      })),
+      imagens,
+    });
+    return { nomeArquivo, conteudo };
   }
 
   async renomear(usuarioId: string, aventuraId: string, dados: RenomearAventuraDto) {
