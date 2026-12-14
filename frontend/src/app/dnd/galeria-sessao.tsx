@@ -210,7 +210,7 @@ export function GaleriaSessao({ sessaoId, isOwner, imagens, projecao }: Props) {
 
       {atual && (
         <div className="projecao-atual">
-          <img src={urlImagemSessao(sessaoId, atual.imageId)} alt="" loading="lazy" />
+          <img src={urlImagemSessao(sessaoId, atual.imageId)} alt="" loading="lazy" decoding="async" />
           <div className="projecao-atual-info">
             <span className="projecao-selo"><span className="ponto-ao-vivo" aria-hidden="true" /> No telão</span>
             <strong>{atual.name}</strong>
@@ -239,7 +239,7 @@ export function GaleriaSessao({ sessaoId, isOwner, imagens, projecao }: Props) {
                   onClick={() => setAmpliada(imagem)}
                   aria-label={`Ver ${imagem.name} em tamanho maior`}
                 >
-                  <img src={urlImagemSessao(sessaoId, imagem.id)} alt={imagem.name} loading="lazy" />
+                  <img src={urlImagemSessao(sessaoId, imagem.id)} alt={imagem.name} loading="lazy" decoding="async" />
                   {noTelao && <span className="selo-telao">No telão</span>}
                 </button>
                 <div className="galeria-info">
@@ -307,6 +307,9 @@ export function GaleriaSessao({ sessaoId, isOwner, imagens, projecao }: Props) {
               className="projecao-imagem"
               src={urlImagemSessao(sessaoId, atual.imageId)}
               alt={atual.name}
+              decoding="async"
+              fetchPriority="high"
+              draggable={false}
             />
             {atual.caption && <p className="projecao-legenda">{atual.caption}</p>}
             <div className="projecao-acoes">
@@ -354,6 +357,8 @@ export function GaleriaSessao({ sessaoId, isOwner, imagens, projecao }: Props) {
               className="projecao-imagem"
               src={urlImagemSessao(sessaoId, ampliada.id)}
               alt={ampliada.name}
+              decoding="async"
+              draggable={false}
             />
             {ampliada.caption && <p className="projecao-legenda">{ampliada.caption}</p>}
             <div className="projecao-acoes">

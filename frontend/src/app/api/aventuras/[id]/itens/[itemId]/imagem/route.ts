@@ -8,7 +8,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const resposta = await requisitarApi(
     `/adventures/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}/image`,
-    undefined,
+    { signal: AbortSignal.timeout(60000) },
     token,
   ).catch(() => null);
 

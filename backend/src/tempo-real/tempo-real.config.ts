@@ -1,18 +1,21 @@
 import 'dotenv/config';
 
-export const tempoRealHabilitado = process.env.SOCKET_IO_HABILITADO === 'true';
+export const tempoRealHabilitado = process.env.SOCKET_IO_HABILITADO !== 'false';
 export const canalTempoReal = '/tempo-real';
 
-const origensPadrao = 'http://localhost:3000,http://127.0.0.1:3000';
+const origensPadrao = '*';
 export const origensTempoReal = (process.env.SOCKET_IO_ORIGENS ?? origensPadrao)
   .split(',').map((origem) => origem.trim()).filter(Boolean);
+export const todasOrigensTempoReal = origensTempoReal.includes('*');
 
 /**
- * Aceita as origens configuradas e também uma requisição same-origin
- * (o proxy encaminha o Host do frontend). Requisições sem Origin continuam
- * permitidas porque a autenticação também exige o cookie/JWT da sessão.
+ * Aceita qualquer origem quando a configuração é `*` (padrão atual), as
+ * origens listadas e também uma requisição same-origin. Requisições sem
+ * Origin continuam permitidas porque a autenticação também exige o
+ * cookie/JWT da sessão.
  */
 export function origemPermitida(origem: string | undefined, host: string | undefined) {
+  if (todasOrigensTempoReal) return true;
   if (!origem) return true;
   if (origensTempoReal.includes(origem)) return true;
   if (!host) return false;

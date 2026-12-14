@@ -9,6 +9,6 @@ export function requisitarApi(caminho: string, opcoes?: RequestInit, token?: str
     ...opcoes,
     headers: cabecalhos,
     cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
+    signal: opcoes?.signal ?? AbortSignal.timeout(8000),
   });
 }

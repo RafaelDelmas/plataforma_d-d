@@ -133,7 +133,8 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
             <span className="detalhes-ficha">
               <strong>{linha.name}</strong>
               <small>
-                {linha.userId === usuarioId ? 'Você' : 'Jogador'} · {totais[linha.userId] ?? 0} XP
+                {linha.userId === usuarioId ? 'Você' : 'Jogador'}
+                {isOwner && <> · {totais[linha.userId] ?? 0} XP</>}
               </small>
             </span>
 

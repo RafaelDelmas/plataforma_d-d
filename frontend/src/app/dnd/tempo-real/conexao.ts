@@ -121,6 +121,32 @@ function calcularUrl(urlConfigurada?: string) {
   return hostLocal ? `${protocolo}//${hostname}:3001` : origin;
 }
 
+let tokenCache: { token: string; expiraEm: number } | null = null;
+let buscaToken: Promise<string> | null = null;
+
+async function obterTokenSocket() {
+  if (tokenCache && tokenCache.expiraEm > Date.now() + 5000) return tokenCache.token;
+  if (buscaToken) return buscaToken;
+
+  buscaToken = (async () => {
+    const resposta = await fetch('/api/tempo-real/token', { method: 'POST', cache: 'no-store' });
+    if (!resposta.ok) throw new Error(`Token de tempo real indisponível (${resposta.status}).`);
+    const dados = await resposta.json() as { token?: string; expiresIn?: number };
+    if (!dados.token) throw new Error('Token de tempo real ausente.');
+    tokenCache = {
+      token: dados.token,
+      expiraEm: Date.now() + (dados.expiresIn ?? 60) * 1000,
+    };
+    return dados.token;
+  })();
+
+  try {
+    return await buscaToken;
+  } finally {
+    buscaToken = null;
+  }
+}
+
 function obterSocket(url: string) {
   if (conexaoCompartilhada) return conexaoCompartilhada;
 
@@ -129,6 +155,14 @@ function obterSocket(url: string) {
     withCredentials: true,
     autoConnect: false,
     transports: ['websocket', 'polling'],
+    // O token é obtido a cada tentativa de conexão/reconexão. Sem ele,
+    // o cookie da sessão ainda funciona em same-origin.
+    auth: (concluir) => {
+      void obterTokenSocket().then(
+        (token) => concluir({ token }),
+        () => concluir({}),
+      );
+    },
   });
 
   conexao.on('connect', () => atualizarStatus({ estado: 'conectado' }));
@@ -141,28 +175,26 @@ function obterSocket(url: string) {
 }
 
 /**
- * Conecta ao namespace /tempo-real do NestJS usando o cookie de sessão.
+ * Conecta ao namespace /tempo-real do NestJS. O navegador pede um token curto
+ * ao servidor Next (que tem o cookie HttpOnly) e o envia no handshake, então
+ * a conexão funciona mesmo quando a API está em outro domínio.
  * Uma única conexão é compartilhada por todos os painéis da página.
- * A URL vem do provedor (SOCKET_URL no servidor), de NEXT_PUBLIC_SOCKET_URL
- * ou, por padrão, do mesmo host do backend de desenvolvimento (porta 3001).
  */
 export function useSocketMesa() {
   const urlConfigurada = useUrlTempoReal();
   const socket = useSyncExternalStore(assinarConexao, () => conexaoCompartilhada, () => null);
 
   useEffect(() => {
-    const conexao = obterSocket(calcularUrl(urlConfigurada));
     assinantes += 1;
-    if (!conexao.connected) {
-      atualizarStatus({ estado: 'conectando' });
-      conexao.connect();
-    }
+    atualizarStatus({ estado: 'conectando' });
+    const conexao = obterSocket(calcularUrl(urlConfigurada));
+    if (!conexao.connected) conexao.connect();
 
     return () => {
       assinantes -= 1;
       if (assinantes <= 0) {
         assinantes = 0;
-        conexao.disconnect();
+        conexaoCompartilhada?.disconnect();
         conexaoCompartilhada = null;
         atualizarStatus({ estado: 'desconectado' });
         notificarConexao();

@@ -294,6 +294,7 @@ export class ServicoSessoes {
 
     return {
       ...dadosSessao,
+      xp: souDono ? dadosSessao.xp : null,
       isOwner: souDono,
       members: membros,
       pendingInvites: pendentes,
@@ -577,7 +578,7 @@ export class ServicoSessoes {
       .update(sessoesJogo)
       .set({ xp })
       .where(eq(sessoesJogo.id, sessaoId));
-    await this.publicarParaSessao(sessaoId, 'mesa:xp', { sessaoId, xp });
+    await this.publicarParaUsuario(chamadorId, 'mesa:xp', { sessaoId, xp });
     return { xp };
   }
 
@@ -587,7 +588,7 @@ export class ServicoSessoes {
       .update(sessoesJogo)
       .set({ xp: null })
       .where(eq(sessoesJogo.id, sessaoId));
-    await this.publicarParaSessao(sessaoId, 'mesa:xp', { sessaoId, xp: null });
+    await this.publicarParaUsuario(chamadorId, 'mesa:xp', { sessaoId, xp: null });
     return { xp: null };
   }
 
@@ -965,6 +966,11 @@ export class ServicoSessoes {
     await Promise.all(
       destinos.map((usuarioId) => this.tempoReal!.publicarParaUsuario(usuarioId, evento, dados)),
     );
+  }
+
+  private async publicarParaUsuario(usuarioId: string, evento: string, dados: unknown) {
+    if (!this.tempoReal) return;
+    await this.tempoReal.publicarParaUsuario(usuarioId, evento, dados);
   }
 
   private aplicarAcaoCronometro(

@@ -28,6 +28,13 @@ export class ControladorAutenticacao {
   async sair(@SessaoAtual() sessao: SessaoAtiva) {
     await this.autenticacao.revogarSessao(sessao.id);
   }
+
+  @Post('socket-token')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  tokenSocket(@SessaoAtual() sessao: SessaoAtiva) {
+    return this.autenticacao.emitirTokenSocket(sessao);
+  }
 }
 
 @SomenteAdmin()

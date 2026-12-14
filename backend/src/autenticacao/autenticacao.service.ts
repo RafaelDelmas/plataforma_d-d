@@ -6,6 +6,7 @@ import { jwtVerify, SignJWT } from 'jose';
 import { ServicoBanco } from '../banco/banco.module.js';
 import { sessoes, usuarios } from '../banco/esquema.js';
 import { normalizarEmail, type CriarUsuarioDto, type LoginDto } from './credenciais.dto.js';
+import type { SessaoAtiva } from './sessao.js';
 import { gerarHashSenha, verificarSenha } from './senha.js';
 
 const emissor = 'next-nest-boilerplate';
@@ -54,15 +55,7 @@ export class ServicoAutenticacao {
     const idSessao = randomUUID();
     const emitidoEm = Math.floor(Date.now() / 1000);
     const expiraEm = emitidoEm + validadeSegundos;
-    const tokenAcesso = await new SignJWT({})
-      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-      .setIssuer(emissor)
-      .setAudience(destinatario)
-      .setSubject(conta.id)
-      .setJti(idSessao)
-      .setIssuedAt(emitidoEm)
-      .setExpirationTime(expiraEm)
-      .sign(this.chave);
+    const tokenAcesso = await this.assinarToken(conta.id, idSessao, emitidoEm, expiraEm);
 
     await banco.transaction(async (transacao) => {
       await transacao.delete(sessoes).where(lte(sessoes.expiraEm, new Date(emitidoEm * 1000)));
@@ -70,6 +63,32 @@ export class ServicoAutenticacao {
     });
 
     return { accessToken: tokenAcesso, expiresIn: validadeSegundos };
+  }
+
+  private assinarToken(usuarioId: string, sessaoId: string, emitidoEm: number, expiraEm: number) {
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setIssuer(emissor)
+      .setAudience(destinatario)
+      .setSubject(usuarioId)
+      .setJti(sessaoId)
+      .setIssuedAt(emitidoEm)
+      .setExpirationTime(expiraEm)
+      .sign(this.chave);
+  }
+
+  /**
+   * Token curto para o handshake do Socket.IO. Permite autenticar o socket
+   * quando o navegador abre a conexão em outro domínio e o cookie HttpOnly
+   * não é enviado junto.
+   */
+  async emitirTokenSocket(sessao: SessaoAtiva) {
+    const emitidoEm = Math.floor(Date.now() / 1000);
+    const expiraEm = emitidoEm + 60;
+    return {
+      token: await this.assinarToken(sessao.usuario.id, sessao.id, emitidoEm, expiraEm),
+      expiresIn: 60,
+    };
   }
 
   /**

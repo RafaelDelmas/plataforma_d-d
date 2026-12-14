@@ -11,7 +11,7 @@ export async function GET(
 
   const resposta = await requisitarApi(
     `/sprites/${encodeURIComponent(id)}/image`,
-    undefined,
+    { signal: AbortSignal.timeout(60000) },
     token,
   ).catch(() => null);
 

@@ -11,7 +11,7 @@ export async function GET(
 
   const resposta = await requisitarApi(
     `/sessions/${encodeURIComponent(id)}/images/${encodeURIComponent(imagemId)}/image`,
-    undefined,
+    { signal: AbortSignal.timeout(120000) },
     token,
   ).catch(() => null);
 
@@ -21,12 +21,13 @@ export async function GET(
     });
   }
 
-  return new Response(resposta.body, {
-    status: 200,
-    headers: {
-      'Content-Type': resposta.headers.get('content-type') ?? 'application/octet-stream',
-      'Cache-Control': 'private, max-age=3600',
-      'X-Content-Type-Options': 'nosniff',
-    },
+  const cabecalhos = new Headers({
+    'Content-Type': resposta.headers.get('content-type') ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
   });
+  const tamanho = resposta.headers.get('content-length');
+  if (tamanho) cabecalhos.set('Content-Length', tamanho);
+
+  return new Response(resposta.body, { status: 200, headers: cabecalhos });
 }
