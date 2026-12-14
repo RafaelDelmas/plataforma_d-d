@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useActionState, useRef, useState, type ReactNode } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import type { Mark } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
 import { salvarItemTexto, type EstadoAventura } from '../../../acoes-aventuras';
 import { htmlParaMarkdown, markdownParaHtml } from '../../../markdown';
@@ -36,6 +37,57 @@ function agruparPorCategoria<T extends { category: string }>(lista: T[]) {
     else grupos.set(categoria, [item]);
   }
   return [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+}
+
+/**
+ * Troca todas as ocorrências de um termo no documento por links para o alvo.
+ *
+ * A busca ignora maiúsculas/minúsculas e respeita limites de palavra (então
+ * "Kutur" não casa dentro de "Kuturinho"), pula trechos que já são links e
+ * blocos de código, e preserva as demais marcas (negrito, itálico etc.).
+ */
+function substituirOcorrencias(editor: Editor, termo: string, href: string, texto: string) {
+  const linkType = editor.schema.marks.link;
+  const buscado = termo.trim();
+  if (!linkType || !buscado) return 0;
+  const escapado = buscado.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let regex: RegExp;
+  try {
+    regex = new RegExp(`(?<![\\p{L}\\p{N}])${escapado}(?![\\p{L}\\p{N}])`, 'giu');
+  } catch {
+    return 0;
+  }
+
+  const alvos: { from: number; to: number; marks: readonly Mark[] }[] = [];
+  editor.state.doc.descendants((node, pos, parent) => {
+    if (!node.isText || !node.text) return;
+    if (parent?.type.name === 'codeBlock') return;
+    if (node.marks.some((mark) => mark.type.name === 'link' || mark.type.name === 'code')) return;
+    regex.lastIndex = 0;
+    let encontro: RegExpExecArray | null;
+    while ((encontro = regex.exec(node.text)) !== null) {
+      if (encontro[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
+      alvos.push({
+        from: pos + encontro.index,
+        to: pos + encontro.index + encontro[0].length,
+        marks: node.marks.filter((mark) => mark.type.name !== 'link'),
+      });
+    }
+  });
+  if (alvos.length === 0) return 0;
+
+  const tr = editor.state.tr;
+  // De trás para frente para que as posições anteriores continuem válidas.
+  for (let indice = alvos.length - 1; indice >= 0; indice -= 1) {
+    const alvo = alvos[indice];
+    const marcaLink = linkType.create({ href });
+    tr.replaceWith(alvo.from, alvo.to, editor.schema.text(texto, [...alvo.marks, marcaLink]));
+  }
+  editor.view.dispatch(tr);
+  return alvos.length;
 }
 
 function BotaoEditor({
@@ -93,6 +145,8 @@ export function EditorAventura({
   const [urlExterna, setUrlExterna] = useState('');
   const [hrefAtual, setHrefAtual] = useState('');
   const [erroLink, setErroLink] = useState('');
+  const [termoSubstituir, setTermoSubstituir] = useState('');
+  const [mensagemSubstituir, setMensagemSubstituir] = useState('');
   const campoConteudo = useRef<HTMLInputElement>(null);
   const [estado, enviar, pendente] = useActionState<EstadoAventura, FormData>(salvarItemTexto, estadoInicial);
 
@@ -156,6 +210,8 @@ export function EditorAventura({
     setAlvoLink('');
     setUrlExterna('');
     setErroLink('');
+    setTermoSubstituir('');
+    setMensagemSubstituir('');
   }
 
   function prepararPainelLink(href: string) {
@@ -164,16 +220,49 @@ export function EditorAventura({
       setTipoLink(alvo.tipo);
       setAlvoLink(alvo.id);
       setUrlExterna('');
+      setTermoSubstituir(alvo.nome);
     } else if (href) {
       setTipoLink('externo');
       setAlvoLink('');
       setUrlExterna(href);
+      setTermoSubstituir('');
     } else {
       setTipoLink('texto');
       setAlvoLink('');
       setUrlExterna('');
+      setTermoSubstituir('');
     }
     setErroLink('');
+    setMensagemSubstituir('');
+  }
+
+  function escolherAlvo(id: string) {
+    setAlvoLink(id);
+    setMensagemSubstituir('');
+    const alvo = id && tipoLink !== 'externo' ? alvoDoCatalogo(tipoLink, id) : null;
+    setTermoSubstituir(alvo?.nome ?? '');
+  }
+
+  function substituirTodos() {
+    if (!editor || tipoLink === 'externo') return;
+    const alvo = alvoDoCatalogo(tipoLink, alvoLink);
+    const termo = termoSubstituir.trim();
+    if (!alvo) {
+      setErroLink('Escolha o destino do link.');
+      return;
+    }
+    if (!termo) {
+      setMensagemSubstituir('Digite o texto que deve ser substituído.');
+      return;
+    }
+    const href = montarHrefLink(aventuraId, tipoLink, alvo);
+    const total = substituirOcorrencias(editor, termo, href, alvo.nome);
+    setErroLink('');
+    setMensagemSubstituir(
+      total > 0
+        ? `${total} ${total === 1 ? 'ocorrência substituída' : 'ocorrências substituídas'} por link para ${alvo.nome}.`
+        : `Nenhuma ocorrência de “${termo}” encontrada fora de links e blocos de código.`,
+    );
   }
 
   function alternarPainelLink() {
@@ -423,7 +512,7 @@ export function EditorAventura({
                 {tipoLink === 'texto' || tipoLink === 'imagem' ? (
                   <label className="campo">
                     <span>{tipoLink === 'texto' ? 'Texto da aventura' : 'Imagem da aventura'}</span>
-                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                    <select value={alvoLink} onChange={(evento) => escolherAlvo(evento.target.value)}>
                       <option value="">Escolha o destino…</option>
                       {(tipoLink === 'texto' ? itensTextos : itensImagens).map((item) => (
                         <option key={item.id} value={item.id}>{item.title}</option>
@@ -433,7 +522,7 @@ export function EditorAventura({
                 ) : tipoLink === 'mapa' ? (
                   <label className="campo">
                     <span>Mapa da aventura</span>
-                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                    <select value={alvoLink} onChange={(evento) => escolherAlvo(evento.target.value)}>
                       <option value="">Escolha o destino…</option>
                       {catalogo.maps.map((mapa) => (
                         <option key={mapa.id} value={mapa.id}>{mapa.name}</option>
@@ -443,7 +532,7 @@ export function EditorAventura({
                 ) : tipoLink === 'npc' ? (
                   <label className="campo">
                     <span>NPC ou aliado</span>
-                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                    <select value={alvoLink} onChange={(evento) => escolherAlvo(evento.target.value)}>
                       <option value="">Escolha o destino…</option>
                       {catalogo.npcs.map((npc) => (
                         <option key={npc.id} value={npc.id}>
@@ -455,7 +544,7 @@ export function EditorAventura({
                 ) : tipoLink === 'criatura' ? (
                   <label className="campo">
                     <span>Criatura do bestiário</span>
-                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                    <select value={alvoLink} onChange={(evento) => escolherAlvo(evento.target.value)}>
                       <option value="">Escolha o destino…</option>
                       {gruposCriaturas.map(([categoria, criaturas]) => (
                         <optgroup key={categoria} label={categoria}>
@@ -469,7 +558,7 @@ export function EditorAventura({
                 ) : tipoLink === 'entidade' ? (
                   <label className="campo">
                     <span>Entidade da aventura</span>
-                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                    <select value={alvoLink} onChange={(evento) => escolherAlvo(evento.target.value)}>
                       <option value="">Escolha o destino…</option>
                       {gruposEntidades.map(([categoria, entidades]) => (
                         <optgroup key={categoria} label={categoria}>
@@ -520,6 +609,35 @@ export function EditorAventura({
               </div>
 
               {erroLink && <p className="aviso erro" role="alert">{erroLink}</p>}
+
+              {tipoLink !== 'externo' && (
+                <div className="painel-substituir-link">
+                  <label className="campo">
+                    <span>Substituir no texto todo</span>
+                    <input
+                      value={termoSubstituir}
+                      onChange={(evento) => {
+                        setTermoSubstituir(evento.target.value);
+                        setMensagemSubstituir('');
+                      }}
+                      placeholder="Texto a procurar, ex.: Kutur"
+                      maxLength={120}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="botao-dnd-secundario"
+                    onClick={substituirTodos}
+                    disabled={semEditor || !alvoLink || !termoSubstituir.trim()}
+                    title="Troca todas as ocorrências do termo por links para o destino escolhido"
+                  >
+                    Substituir todas por link
+                  </button>
+                </div>
+              )}
+              {mensagemSubstituir && (
+                <p className="dica-link" role="status">{mensagemSubstituir}</p>
+              )}
 
               {tipoLink === 'texto' && itensTextos.length === 0 && (
                 <p className="dica-link">Nenhum outro texto nesta aventura.</p>

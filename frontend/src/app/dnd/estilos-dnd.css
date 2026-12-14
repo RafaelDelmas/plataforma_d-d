@@ -1863,6 +1863,21 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   gap: .4rem;
 }
 .painel-link-editor .aviso { margin: 0; }
+.painel-substituir-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .55rem;
+  padding-top: .55rem;
+  border-top: 1px dashed var(--dnd-borda);
+}
+.painel-substituir-link .campo {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: none;
+}
+.painel-substituir-link .botao-dnd-secundario { flex: 0 0 auto; }
+.painel-link-editor .dica-link[role='status'] { color: var(--dnd-ouro-claro); }
 
 @media (max-width: 68rem) {
   .painel-link-destino .campo { flex: 1 1 100%; }
