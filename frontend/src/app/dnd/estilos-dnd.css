@@ -3860,9 +3860,12 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   inset: 0;
   z-index: 120;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: clamp(.7rem, 3vw, 2.4rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: rgb(5 4 9 / .93);
   backdrop-filter: blur(8px);
   animation: projetor-surgir .18s ease-out;
@@ -3872,7 +3875,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   flex-direction: column;
   gap: .7rem;
   width: min(100%, 76rem);
-  max-height: 100%;
+  margin: auto;
   padding: clamp(.7rem, 1.6vw, 1.2rem);
   border: 1px solid var(--dnd-borda-forte);
   border-radius: 18px;
@@ -3912,8 +3915,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .projecao-fechar:hover { background: rgb(255 255 255 / .08); color: var(--dnd-texto); }
 .projecao-imagem {
-  width: 100%;
-  max-height: min(70vh, 100%);
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
   border-radius: 10px;
   background: #08060d;
   object-fit: contain;
@@ -3943,7 +3949,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 @media (max-width: 34rem) {
   .galeria-grade { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
   .projecao-overlay { padding: .5rem; }
-  .projecao-imagem { max-height: 66vh; }
   .projecao-quadro { border-radius: 14px; }
 }
 
