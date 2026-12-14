@@ -165,6 +165,34 @@ export class SalvarCombateDto {
   tokens!: TokenCombateDto[];
 }
 
+export class CombatenteBatalhaDto {
+  @IsUUID()
+  id!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  name!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  current!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(9999)
+  maximum!: number;
+}
+
+export class SalvarBatalhaDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CombatenteBatalhaDto)
+  combatants!: CombatenteBatalhaDto[];
+}
+
 export type AcaoCronometro = 'start' | 'pause' | 'resume' | 'stop' | 'reset';
 export const acoesCronometro: AcaoCronometro[] = ['start', 'pause', 'resume', 'stop', 'reset'];
 

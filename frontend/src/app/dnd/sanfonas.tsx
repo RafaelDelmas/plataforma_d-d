@@ -13,21 +13,51 @@ export type SecaoSanfona = {
 
 type Props = {
   secoes: SecaoSanfona[];
+  /** Modo controlado: ids abertos. Sem esta prop, o componente guarda o estado sozinho. */
+  abertas?: string[];
+  aoMudarAbertas?: (abertas: string[]) => void;
+};
+
+type EstadoSanfonas = {
+  abertas: string[];
+  aoMudarAbertas?: (abertas: string[]) => void;
+  controlado: boolean;
 };
 
 /**
  * Sanfonas de conteúdo: cada seção abre e fecha pelo cabeçalho com seta.
  * Âncoras internas (ex.: #notas, #poderes) abrem a sanfona correspondente
  * e rolam até o conteúdo; a impressão libera todas as seções.
+ *
+ * Pode ser usada de forma controlada (`abertas` + `aoMudarAbertas`) para que
+ * a página abra uma seção por código, como o formulário de edição.
  */
-export function Sanfonas({ secoes }: Props) {
-  const [abertas, setAbertas] = useState<string[]>([]);
-  const container = useRef<HTMLDivElement>(null);
+export function Sanfonas({ secoes, abertas: abertasControladas, aoMudarAbertas }: Props) {
+  const [abertasLocais, setAbertasLocais] = useState<string[]>([]);
+  const abertas = abertasControladas ?? abertasLocais;
   const secoesAtuais = useRef(secoes);
+  /** Guarda o estado mais recente para o efeito de âncora (montado uma única vez). */
+  const estadoRef = useRef<EstadoSanfonas>({
+    abertas,
+    aoMudarAbertas,
+    controlado: abertasControladas !== undefined,
+  });
 
   useEffect(() => {
     secoesAtuais.current = secoes;
-  }, [secoes]);
+    estadoRef.current = {
+      abertas,
+      aoMudarAbertas,
+      controlado: abertasControladas !== undefined,
+    };
+  });
+
+  /** Abre/fecha a partir do estado atual do componente (usado nos cliques). */
+  function definirAbas(calcular: (anteriores: string[]) => string[]) {
+    const novas = calcular(abertas);
+    if (abertasControladas === undefined) setAbertasLocais(novas);
+    aoMudarAbertas?.(novas);
+  }
 
   useEffect(() => {
     function aplicarHash() {
@@ -42,18 +72,35 @@ export function Sanfonas({ secoes }: Props) {
       const abrirId = secaoId ?? idDireto;
       if (!abrirId || !lista.some((item) => item.id === abrirId)) return;
 
-      setAbertas((atuais) => (atuais.includes(abrirId) ? atuais : [...atuais, abrirId]));
+      const estado = estadoRef.current;
+      const novas = estado.abertas.includes(abrirId) ? estado.abertas : [...estado.abertas, abrirId];
+      estadoRef.current = { ...estado, abertas: novas };
+      if (!estado.controlado) setAbertasLocais(novas);
+      estado.aoMudarAbertas?.(novas);
+
       window.setTimeout(() => {
-        if (idDireto === abrirId) container.current?.scrollIntoView({ block: 'start' });
-        else document.getElementById(hash)?.scrollIntoView({ block: 'start' });
-      }, 0);
+        const destino = document.getElementById(hash) ?? document.getElementById(`sanfona-${abrirId}`);
+        destino?.scrollIntoView({ block: 'start' });
+      }, 80);
+    }
+
+    function aoClicarAncora(evento: MouseEvent) {
+      if (evento.defaultPrevented) return;
+      const link = (evento.target as Element | null)?.closest?.('a[href^="#"]');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (!href || href === '#') return;
+      // Links para o mesmo hash não disparam `hashchange`: reaplica manualmente.
+      if (window.location.hash === href) window.setTimeout(aplicarHash, 0);
     }
 
     const inicializacao = window.setTimeout(aplicarHash, 0);
     window.addEventListener('hashchange', aplicarHash);
+    document.addEventListener('click', aoClicarAncora);
     return () => {
       window.clearTimeout(inicializacao);
       window.removeEventListener('hashchange', aplicarHash);
+      document.removeEventListener('click', aoClicarAncora);
     };
   }, []);
 
@@ -61,19 +108,19 @@ export function Sanfonas({ secoes }: Props) {
   const algumaAberta = secoes.some((secao) => abertas.includes(secao.id));
 
   function alternar(id: string) {
-    setAbertas((atuais) => (
+    definirAbas((atuais) => (
       atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]
     ));
   }
 
   return (
-    <div className="sanfonas-ficha" ref={container}>
+    <div className="sanfonas-ficha">
       {secoes.length > 1 && (
         <div className="sanfonas-controle">
           <button
             type="button"
             className="sanfonas-alternar"
-            onClick={() => setAbertas(secoes.map((secao) => secao.id))}
+            onClick={() => definirAbas(() => secoes.map((secao) => secao.id))}
             disabled={todasAbertas}
           >
             Abrir tudo
@@ -81,7 +128,7 @@ export function Sanfonas({ secoes }: Props) {
           <button
             type="button"
             className="sanfonas-alternar"
-            onClick={() => setAbertas([])}
+            onClick={() => definirAbas(() => [])}
             disabled={!algumaAberta}
           >
             Fechar tudo

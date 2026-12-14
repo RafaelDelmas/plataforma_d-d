@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { CronometroSessao, ImagemSessao, MapaCombate, MapaXp, ProjecaoSessao, Rolagem } from '../dados-ficha';
+import type { BatalhaSessao, CronometroSessao, ImagemSessao, MapaCombate, MapaXp, ProjecaoSessao, Rolagem } from '../dados-ficha';
 import type { ItemInventario } from '../dados-itens';
 import { useUrlTempoReal } from './provedor-tempo-real';
 
@@ -44,6 +44,11 @@ export type EventoXp = {
 export type EventoCombate = {
   sessaoId: string;
   map: MapaCombate;
+};
+
+export type EventoBatalha = {
+  sessaoId: string;
+  battle: BatalhaSessao;
 };
 
 export type EventoCronometro = {

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../infraestrutura/sessao';
-import type { CronometroSessao } from './dados-ficha';
+import type { BatalhaSessao, CombatenteBatalha, CronometroSessao } from './dados-ficha';
 
 export type EstadoMesa = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
 
@@ -278,6 +278,67 @@ export async function publicarCombate(sessaoId: string, tokens: unknown): Promis
 
   // Sem revalidar a página inteira: o Socket.IO entrega o estado a todos.
   return { situacao: 'sucesso', mensagem: '' };
+}
+
+function normalizarCombatentesBatalha(bruto: unknown): CombatenteBatalha[] | null {
+  if (!Array.isArray(bruto) || bruto.length > 100) return null;
+  const ids = new Set<string>();
+  const combatentes: CombatenteBatalha[] = [];
+  for (const item of bruto) {
+    if (!item || typeof item !== 'object') return null;
+    const combatente = item as Record<string, unknown>;
+    const id = typeof combatente.id === 'string' ? combatente.id.trim() : '';
+    const name = typeof combatente.name === 'string' ? combatente.name.trim() : '';
+    const current = Number(combatente.current);
+    const maximum = Number(combatente.maximum);
+    if (!id || !name || name.length > 80 || ids.has(id)) return null;
+    if (
+      !Number.isInteger(current)
+      || !Number.isInteger(maximum)
+      || maximum < 1
+      || maximum > 9999
+      || current < 0
+      || current > 9999
+    ) return null;
+    ids.add(id);
+    combatentes.push({ id, name, current: Math.min(current, maximum), maximum });
+  }
+  return combatentes;
+}
+
+export type ResultadoBatalha = {
+  situacao: 'sucesso' | 'erro';
+  mensagem: string;
+  battle?: BatalhaSessao | null;
+};
+
+/** Salva o modo de batalha (contador rápido de PV) do mestre da sessão. */
+export async function salvarBatalha(sessaoId: string, combatentes: unknown): Promise<ResultadoBatalha> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
+
+  const normalizados = normalizarCombatentesBatalha(combatentes);
+  if (!normalizados) return { situacao: 'erro', mensagem: 'Dados da batalha inválidos.' };
+
+  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/battle`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ combatants: normalizados }),
+  }, token).catch(() => null);
+  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível salvar o modo de batalha.' };
+
+  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para alterar o modo de batalha.');
+  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
+  if (!resposta.ok) {
+    return {
+      situacao: 'erro',
+      mensagem: await mensagemDaResposta(resposta, 'Não foi possível salvar o modo de batalha.'),
+    };
+  }
+
+  const corpo = await resposta.json().catch(() => null) as { battle?: BatalhaSessao } | null;
+  return { situacao: 'sucesso', mensagem: '', battle: corpo?.battle ?? null };
 }
 
 export type AcaoCronometro = 'start' | 'pause' | 'resume' | 'stop' | 'reset';

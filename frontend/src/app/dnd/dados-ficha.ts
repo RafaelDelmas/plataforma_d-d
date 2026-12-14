@@ -238,6 +238,18 @@ export type MapaCombate = {
   tokens: TokenCombate[];
 };
 
+/** Combatente do modo de batalha: criatura/aliado com PV atual e total. */
+export type CombatenteBatalha = {
+  id: string;
+  name: string;
+  current: number;
+  maximum: number;
+};
+
+export type BatalhaSessao = {
+  combatants: CombatenteBatalha[];
+};
+
 export const atributos: { chave: ChaveAtributo; sigla: string; nome: string }[] = [
   { chave: 'strength', sigla: 'FOR', nome: 'Força' },
   { chave: 'dexterity', sigla: 'DES', nome: 'Destreza' },

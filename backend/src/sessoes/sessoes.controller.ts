@@ -26,6 +26,7 @@ import {
   NotasMesaDto,
   ProjetarImagemDto,
   RolagemDto,
+  SalvarBatalhaDto,
   SalvarCombateDto,
   SalvarIniciativaDto,
 } from './sessoes.dto.js';
@@ -148,6 +149,12 @@ export class ControladorSessoes {
   @Header('Cache-Control', 'no-store')
   salvarCombate(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: SalvarCombateDto) {
     return this.sessoes.salvarCombate(sessao.usuario.id, id, dados);
+  }
+
+  @Put(':id/battle')
+  @Header('Cache-Control', 'no-store')
+  salvarBatalha(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: SalvarBatalhaDto) {
+    return this.sessoes.salvarBatalha(sessao.usuario.id, id, dados);
   }
 
   @Put(':id/timer')

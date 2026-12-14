@@ -4,12 +4,13 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { encerrarSessao, iniciarSessao, vincularAventura } from '../../acoes-sessoes';
-import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
+import { normalizarConteudo, type BatalhaSessao, type CronometroSessao, type ImagemSessao, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
 import { FormularioConvite } from '../../formulario-convite';
 import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
 import { GaleriaSessao } from '../../galeria-sessao';
 import { MapaCombate as MapaDoCombate } from '../../mapa-combate';
 import { NotasMesa } from '../../notas-mesa';
+import { PainelBatalha } from '../../painel-batalha';
 import { PainelCronometro } from '../../painel-cronometro';
 import { PainelMesa } from '../../painel-mesa';
 import { PainelRolagens } from '../../painel-rolagens';
@@ -44,6 +45,7 @@ type DetalheSessao = {
   timer: CronometroSessao | null;
   images: ImagemSessao[];
   projection: ProjecaoSessao | null;
+  battle: BatalhaSessao | null;
 };
 
 type ResumoAventura = { id: string; name: string };
@@ -263,6 +265,24 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       ),
     });
 
+    if (sessao.isOwner) {
+      const combatentesBatalha = sessao.battle?.combatants ?? [];
+      const ativosBatalha = combatentesBatalha.filter((combatente) => combatente.current > 0).length;
+      secoesPrincipais.push({
+        id: 'batalha',
+        rotulo: 'Modo de batalha',
+        icone: '⚔️',
+        resumo: combatentesBatalha.length > 0
+          ? `${combatentesBatalha.length} ${combatentesBatalha.length === 1 ? 'combatente' : 'combatentes'} · ${ativosBatalha} em pé · contador rápido de PV`
+          : 'Contador rápido de PV para qualquer criatura ou aliado',
+        conteudo: (
+          <div id="batalha">
+            <PainelBatalha sessaoId={sessao.id} batalha={combatentesBatalha} />
+          </div>
+        ),
+      });
+    }
+
     secoesPrincipais.push({
       id: 'rolagens',
       rotulo: 'Rolagens',
@@ -476,10 +496,13 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
             </li>
           </ul>
         </div>
+        <Link href="/dnd/minha-ficha" className="botao-dnd cabecalho-acao">Minha ficha</Link>
         <Link href="/dnd/sessoes" className="botao-dnd-secundario cabecalho-acao">Voltar</Link>
       </header>
 
       <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da sessão">
+        <Link href="/dnd/minha-ficha">Minha ficha</Link>
+        {sessao.status === 'active' && sessao.isOwner && <a href="#batalha">Batalha</a>}
         {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
         {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
         {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}

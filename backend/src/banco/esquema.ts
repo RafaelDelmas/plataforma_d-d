@@ -42,6 +42,19 @@ export type MapaCombate = {
   tokens: TokenCombate[];
 };
 
+// Modo de batalha: contador rápido de vida de criaturas e aliados adicionados
+// livremente pelo mestre durante a sessão (só nome e PV total).
+export type CombatenteBatalha = {
+  id: string;
+  name: string;
+  current: number;
+  maximum: number;
+};
+
+export type BatalhaSessao = {
+  combatants: CombatenteBatalha[];
+};
+
 // Biblioteca pessoal de aventuras: cada aventura é uma "pasta" do usuário com
 // arquivos de texto (HTML editado no frontend) e imagens. As imagens ficam no
 // S3 quando configurado; sem S3, os bytes ficam em public/ no servidor.
@@ -105,6 +118,7 @@ export const sessoesJogo = pgTable('game_sessions', {
   combatMap: jsonb('combat_map').$type<MapaCombate | null>(),
   cronometro: jsonb('timer').$type<CronometroSessao | null>(),
   projecao: jsonb('projection').$type<ProjecaoSessao | null>(),
+  batalha: jsonb('battle').$type<BatalhaSessao | null>(),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (tabela) => [index('game_sessions_adventure_idx').on(tabela.aventuraId)]);
 

@@ -13,6 +13,8 @@ import { PainelInventario } from '../painel-inventario';
 import { PainelVida } from '../painel-vida';
 import { AtualizacaoPeriodica } from '../atualizacao-periodica';
 import { Sanfonas } from '../sanfonas';
+import type { ItemCatalogoAventura } from '../dados-itens';
+import { AtalhosFicha, type AtalhoFicha } from './atalhos-ficha';
 import {
   atributos,
   bonusSalvaguarda,
@@ -70,8 +72,11 @@ export default async function PaginaMinhaFicha() {
   const listaPericias = [...pericias, ...periciasCustom];
   const ficha: ConteudoFicha | null = corpo ? normalizarConteudo(corpo.content, periciasCustom) : null;
   const pendenteEm: string | null = corpo?.pendingAt ?? null;
-  const sessaoAoVivo: { id: string; name: string } | null = corpo?.liveSession ?? null;
+  const sessaoAoVivo: { id: string; name: string; adventureId?: string | null } | null = corpo?.liveSession ?? null;
   const condicoesMinhas: Condicao[] = corpo?.conditions ?? [];
+  const catalogoSessao: ItemCatalogoAventura[] = Array.isArray(corpo?.sessionCatalog)
+    ? corpo.sessionCatalog
+    : [];
 
   if (!ficha) {
     return (
@@ -107,6 +112,16 @@ export default async function PaginaMinhaFicha() {
   const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
   const unidadesEquipamento = ficha.inventory.reduce((total, item) => total + item.quantity, 0);
   const totalArquetipos = ficha.archetypes.length + ficha.fightingStyles.length;
+  const palavrasAnotacoes = ficha.notes.trim() ? ficha.notes.trim().split(/\s+/).length : 0;
+  const atalhosFicha: AtalhoFicha[] = [
+    ...(sessaoAoVivo ? [{ href: '#vida', rotulo: '❤️ Vida', destaque: true }] : []),
+    { href: '#inventario', rotulo: '🎒 Inventário' },
+    { href: '#anotacoes', rotulo: '📝 Anotações' },
+    { href: '#poderes', rotulo: '✨ Poderes' },
+    { href: '#combate', rotulo: '⚔️ Combate' },
+    { href: '#pericias', rotulo: '🎯 Perícias' },
+    { href: '#atributos', rotulo: '📜 Atributos' },
+  ];
 
   return (
     <main className="pagina-dnd">
@@ -120,6 +135,11 @@ export default async function PaginaMinhaFicha() {
           <ul className="chips-ficha">
             <li className="chip-ficha">Jogador · {primeiroNome}</li>
             <li className="chip-ficha">{ficha.hitPoints.current} / {ficha.hitPoints.maximum} PV</li>
+            {sessaoAoVivo && (
+              <li className="chip-ficha chip-ao-vivo">
+                <span className="ponto-ao-vivo" aria-hidden="true" /> Sessão ao vivo
+              </li>
+            )}
           </ul>
         </div>
         <div className="selo-nivel">
@@ -133,6 +153,30 @@ export default async function PaginaMinhaFicha() {
           </Link>
         </div>
       </header>
+
+      <AtalhosFicha atalhos={atalhosFicha} />
+
+      {pendenteEm && (
+        <section className="painel-dnd destaque-notas" aria-labelledby="titulo-aprovacao">
+          <h2 id="titulo-aprovacao">Edição aguardando aprovação</h2>
+          <p className="texto-dnd">
+            Você enviou uma edição em {formatarDataHora(pendenteEm)} que aguarda a aprovação do mestre.
+            A versão aprovada continua exibida abaixo; uma nova edição substitui a pendente.
+          </p>
+        </section>
+      )}
+
+      {sessaoAoVivo && (
+        <div id="vida" className="vida-ao-vivo">
+          <PainelVida
+            sessaoId={sessaoAoVivo.id}
+            sessaoNome={sessaoAoVivo.name}
+            usuarioId={usuario.id}
+            vida={{ current: ficha.hitPoints.current, maximum: ficha.hitPoints.maximum }}
+            condicoes={condicoesMinhas}
+          />
+        </div>
+      )}
 
       <section className="painel-dnd resumo-combate" id="combate" aria-labelledby="titulo-combate">
         <div className="resumo-combate-topo">
@@ -241,28 +285,19 @@ export default async function PaginaMinhaFicha() {
               <small>{ficha.languages.slice(0, 3).join(' · ') || 'Nenhum registrado'}</small>
             </a>
           </li>
+          <li>
+            <a href="#anotacoes" className="resumo-cartao resumo-cartao-anotacoes">
+              <span className="resumo-cartao-rotulo">Anotações</span>
+              <strong>{palavrasAnotacoes}</strong>
+              <small>
+                {palavrasAnotacoes > 0
+                  ? `${palavrasAnotacoes === 1 ? 'palavra' : 'palavras'} · toque para editar`
+                  : 'Toque para escrever'}
+              </small>
+            </a>
+          </li>
         </ul>
       </section>
-
-      {pendenteEm && (
-        <section className="painel-dnd destaque-notas" aria-labelledby="titulo-aprovacao">
-          <h2 id="titulo-aprovacao">Edição aguardando aprovação</h2>
-          <p className="texto-dnd">
-            Você enviou uma edição em {formatarDataHora(pendenteEm)} que aguarda a aprovação do mestre.
-            A versão aprovada continua exibida abaixo; uma nova edição substitui a pendente.
-          </p>
-        </section>
-      )}
-
-      {sessaoAoVivo && (
-        <PainelVida
-          sessaoId={sessaoAoVivo.id}
-          sessaoNome={sessaoAoVivo.name}
-          usuarioId={usuario.id}
-          vida={{ current: ficha.hitPoints.current, maximum: ficha.hitPoints.maximum }}
-          condicoes={condicoesMinhas}
-        />
-      )}
 
       <Sanfonas
         secoes={[
@@ -443,8 +478,9 @@ export default async function PaginaMinhaFicha() {
                     podeEditar={Boolean(sessaoAoVivo)}
                     donoId={usuario.id}
                     sessaoId={sessaoAoVivo?.id ?? null}
+                    catalogo={catalogoSessao}
                     titulo="Inventário"
-                    descricao="Todos os itens do personagem, logo abaixo do equipamento em uso. Marque como equipado o que estiver em uso; o que está equipado aparece acima. Durante a sessão, você e o mestre podem alterar a lista sem aprovação da ficha."
+                    descricao="Todos os itens do personagem, logo abaixo do equipamento em uso. Durante a sessão, adicione ou edite itens direto pelo celular, sem aprovação da ficha."
                   />
                 </div>
               </div>

@@ -183,6 +183,13 @@
       "when": 1797253303969,
       "tag": "0025_pastas_texto_aventura",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797258859080,
+      "tag": "0026_modo_batalha",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,8 @@ import {
   sessoesJogo,
   usuarios,
   type IniciativaMesa,
+  type BatalhaSessao,
+  type CombatenteBatalha,
   type CronometroSessao,
   type MapaCombate,
   type ProjecaoSessao,
@@ -45,6 +47,7 @@ import type {
   NotasMesaDto,
   ProjetarImagemDto,
   RolagemDto,
+  SalvarBatalhaDto,
   SalvarCombateDto,
   SalvarIniciativaDto,
 } from './sessoes.dto.js';
@@ -219,6 +222,7 @@ export class ServicoSessoes {
         combatMap: sessoesJogo.combatMap,
         timer: sessoesJogo.cronometro,
         projection: sessoesJogo.projecao,
+        battle: sessoesJogo.batalha,
         createdAt: sessoesJogo.criadoEm,
       })
       .from(sessoesJogo)
@@ -289,12 +293,14 @@ export class ServicoSessoes {
 
     // O mapa de combate é preparação do mestre: participantes só o recebem
     // com a sessão em andamento (o mestre sempre vê o que preparou).
-    const { combatMap, ...dadosSessao } = sessao;
+    const { combatMap, battle: battleSessao, ...dadosSessao } = sessao;
     const combat = souDono || sessao.status === 'active' ? combatMap : null;
 
     return {
       ...dadosSessao,
       xp: souDono ? dadosSessao.xp : null,
+      /** Modo de batalha é ferramenta do mestre da sessão. */
+      battle: souDono ? battleSessao ?? null : null,
       isOwner: souDono,
       members: membros,
       pendingInvites: pendentes,
@@ -674,6 +680,33 @@ export class ServicoSessoes {
       .where(eq(sessoesJogo.id, sessaoId));
     await this.publicarParaSessao(sessaoId, 'mesa:combate', { sessaoId, map: mapa });
     return mapa;
+  }
+
+  async salvarBatalha(chamadorId: string, sessaoId: string, dados: SalvarBatalhaDto) {
+    await this.exigirDono(chamadorId, sessaoId);
+
+    const ids = new Set<string>();
+    const combatants: CombatenteBatalha[] = dados.combatants.map((combatente) => {
+      const nome = combatente.name.trim();
+      if (!nome) throw new ConflictException('Todo combatente precisa de um nome.');
+      if (ids.has(combatente.id)) throw new ConflictException('Combatente duplicado na batalha.');
+      ids.add(combatente.id);
+      return {
+        id: combatente.id,
+        name: nome,
+        current: Math.min(Math.max(0, combatente.current), combatente.maximum),
+        maximum: combatente.maximum,
+      };
+    });
+
+    const batalha: BatalhaSessao = { combatants };
+    await this.servicoBanco.banco
+      .update(sessoesJogo)
+      .set({ batalha })
+      .where(eq(sessoesJogo.id, sessaoId));
+    // Só o mestre recebe o modo de batalha; publica para as conexões dele.
+    await this.publicarParaUsuario(chamadorId, 'mesa:batalha', { sessaoId, battle: batalha });
+    return batalha;
   }
 
   /** Mural de imagens: disponível ao mestre e aos participantes da sessão. */
