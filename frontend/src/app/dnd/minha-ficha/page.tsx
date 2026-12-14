@@ -15,7 +15,7 @@ import { PainelMoedas } from '../painel-moedas';
 import { PainelVida } from '../painel-vida';
 import { AtualizacaoPeriodica } from '../atualizacao-periodica';
 import { Sanfonas } from '../sanfonas';
-import type { ItemCatalogoAventura } from '../dados-itens';
+import { ehItemEquipamento } from '../dados-itens';
 import { AtalhosFicha, type AtalhoFicha } from './atalhos-ficha';
 import {
   atributos,
@@ -76,9 +76,6 @@ export default async function PaginaMinhaFicha() {
   const pendenteEm: string | null = corpo?.pendingAt ?? null;
   const sessaoAoVivo: { id: string; name: string; adventureId?: string | null } | null = corpo?.liveSession ?? null;
   const condicoesMinhas: Condicao[] = corpo?.conditions ?? [];
-  const catalogoSessao: ItemCatalogoAventura[] = Array.isArray(corpo?.sessionCatalog)
-    ? corpo.sessionCatalog
-    : [];
 
   if (!ficha) {
     return (
@@ -113,8 +110,10 @@ export default async function PaginaMinhaFicha() {
     (poder) => poder.uses.trim().length > 0 || poder.usesMax !== null,
   ).length;
   const periciasPontuadas = listaPericias.filter((pericia) => valorPericia(ficha, pericia.chave) !== 0).length;
-  const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
-  const unidadesEquipamento = ficha.inventory.reduce((total, item) => total + item.quantity, 0);
+  const equipamentos = ficha.inventory.filter((item) => ehItemEquipamento(item));
+  const itensInventario = ficha.inventory.filter((item) => !ehItemEquipamento(item));
+  const equipamentosEquipados = equipamentos.filter((item) => item.equipped).length;
+  const unidadesInventario = itensInventario.reduce((total, item) => total + item.quantity, 0);
   const totalArquetipos = ficha.archetypes.length + ficha.fightingStyles.length;
   const palavrasAnotacoes = ficha.notes.trim() ? ficha.notes.trim().split(/\s+/).length : 0;
   const atalhosFicha: AtalhoFicha[] = [
@@ -124,6 +123,7 @@ export default async function PaginaMinhaFicha() {
           { href: '#vida', rotulo: '❤️ Vida', destaque: true },
         ]
       : []),
+    { href: '#equipamentos', rotulo: '⚔️ Equipamentos' },
     { href: '#inventario', rotulo: '🎒 Inventário' },
     { href: '#moedas', rotulo: '🪙 Moedas' },
     { href: '#anotacoes', rotulo: '📝 Anotações' },
@@ -166,7 +166,6 @@ export default async function PaginaMinhaFicha() {
               moedas={ficha.coins}
               poderes={ficha.powers}
               itens={ficha.inventory}
-              catalogo={catalogoSessao}
               notas={ficha.notes}
             />
           )}
@@ -294,10 +293,23 @@ export default async function PaginaMinhaFicha() {
             </a>
           </li>
           <li>
-            <a href="#itens" className="resumo-cartao">
-              <span className="resumo-cartao-rotulo">Itens e equipamento</span>
-              <strong>{itensEquipados}</strong>
-              <small>{ficha.inventory.length} itens · {unidadesEquipamento} unidades</small>
+            <a href="#equipamentos" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Equipamentos</span>
+              <strong>{equipamentosEquipados}</strong>
+              <small>
+                {equipamentosEquipados === 1 ? '1 equipado' : `${equipamentosEquipados} equipados`}
+                {' · '}{equipamentos.length} {equipamentos.length === 1 ? 'arma/armadura' : 'armas/armaduras'}
+              </small>
+            </a>
+          </li>
+          <li>
+            <a href="#inventario" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Inventário</span>
+              <strong>{itensInventario.length}</strong>
+              <small>
+                {itensInventario.length === 1 ? '1 item' : `${itensInventario.length} itens`}
+                {' · '}{unidadesInventario} {unidadesInventario === 1 ? 'unidade' : 'unidades'}
+              </small>
             </a>
           </li>
           <li>
@@ -496,26 +508,48 @@ export default async function PaginaMinhaFicha() {
             ),
           },
           {
-            id: 'itens',
-            rotulo: 'Itens e equipamento',
-            icone: '🎒',
-            resumo: `${itensEquipados} equipados · ${ficha.inventory.length} ${ficha.inventory.length === 1 ? 'item' : 'itens'}`,
+            id: 'equipamentos',
+            rotulo: 'Equipamentos',
+            icone: '⚔️',
+            resumo: `${equipamentosEquipados} equipado(s) · ${equipamentos.length} ${equipamentos.length === 1 ? 'equipamento' : 'equipamentos'}`,
             conteudo: (
-              <div className="itens-equipamento">
-                <PainelEquipamento
-                  itens={ficha.inventory}
-                  sessaoId={sessaoAoVivo?.id ?? null}
-                  donoId={usuario.id}
-                />
+              <div className="ficha-grade">
+                <div id="equipamentos">
+                  {sessaoAoVivo ? (
+                    <PainelInventario
+                      itens={ficha.inventory}
+                      escopo="equipamentos"
+                      podeEditar
+                      donoId={usuario.id}
+                      sessaoId={sessaoAoVivo.id}
+                      titulo="Equipamentos"
+                      idTitulo="titulo-equipamentos-ficha"
+                      descricao="Armas, armaduras e escudos. Marque como “Equipado” o que está em uso; o que não estiver equipado fica na reserva. Durante a sessão, edite direto por aqui ou pela Edição rápida, sem aprovação."
+                    />
+                  ) : (
+                    <PainelEquipamento itens={ficha.inventory} />
+                  )}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'inventario',
+            rotulo: 'Inventário',
+            icone: '🎒',
+            resumo: `${itensInventario.length} ${itensInventario.length === 1 ? 'item' : 'itens'} · ${unidadesInventario} ${unidadesInventario === 1 ? 'unidade' : 'unidades'}`,
+            conteudo: (
+              <div className="ficha-grade">
                 <div id="inventario">
                   <PainelInventario
                     itens={ficha.inventory}
+                    escopo="inventario"
                     podeEditar={Boolean(sessaoAoVivo)}
                     donoId={usuario.id}
                     sessaoId={sessaoAoVivo?.id ?? null}
-                    catalogo={catalogoSessao}
                     titulo="Inventário"
-                    descricao="Todos os itens do personagem, logo abaixo do equipamento em uso. Durante a sessão, adicione ou edite itens direto pelo celular, sem aprovação da ficha."
+                    idTitulo="titulo-inventario-ficha"
+                    descricao="Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, adicione ou edite direto pelo celular, sem aprovação da ficha."
                   />
                 </div>
               </div>

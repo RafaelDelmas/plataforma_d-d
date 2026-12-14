@@ -5,7 +5,6 @@ import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { aprovarFicha, rejeitarFicha, salvarFicha } from '../../acoes-ficha';
 import { atributos, calcularDefesas, normalizarConteudo, rotuloTendencia, type FichaDeUsuario } from '../../dados-ficha';
-import type { ItemCatalogoAventura } from '../../dados-itens';
 import { carregarPericiasCustom } from '../../carregar-pericias';
 import { FormularioFicha } from '../../formulario-ficha';
 import { PainelInventario } from '../../painel-inventario';
@@ -56,16 +55,7 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
   const ficha = (await resposta.json()) as FichaDeUsuario;
   const periciasCustom = await carregarPericiasCustom();
   const pendente = ficha.pendingAt ? normalizarConteudo(ficha.pendingContent, periciasCustom) : null;
-
-  const aventuraDaSessao = ficha.liveSession?.adventureId;
-  const respostaCatalogo = aventuraDaSessao
-    ? await requisitarApi(
-        `/adventures/${encodeURIComponent(aventuraDaSessao)}/catalog`,
-        undefined,
-        token,
-      ).catch(() => null)
-    : null;
-  const catalogo: ItemCatalogoAventura[] = respostaCatalogo?.ok ? await respostaCatalogo.json() : [];
+  const conteudoAtual = normalizarConteudo(ficha.content, periciasCustom);
 
   return (
     <main className="pagina-dnd">
@@ -137,13 +127,25 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
       )}
 
       <PainelInventario
-        itens={normalizarConteudo(ficha.content, periciasCustom).inventory}
+        itens={conteudoAtual.inventory}
+        escopo="equipamentos"
         podeEditar={ficha.editable}
         usuarioId={usuarioId}
         donoId={usuarioId}
-        catalogo={catalogo}
+        titulo={`Equipamentos de ${ficha.user.name}`}
+        idTitulo="titulo-equipamentos-mestre"
+        descricao="Armas, armaduras e escudos. Durante a sessão, o mestre e o jogador podem editar e equipar diretamente. Fora da sessão, fica somente leitura (o administrador pode editar a qualquer momento)."
+      />
+
+      <PainelInventario
+        itens={conteudoAtual.inventory}
+        escopo="inventario"
+        podeEditar={ficha.editable}
+        usuarioId={usuarioId}
+        donoId={usuarioId}
         titulo={`Inventário de ${ficha.user.name}`}
-        descricao="Durante a sessão, o mestre e o jogador podem adicionar ou remover itens diretamente. Fora da sessão, o inventário fica somente leitura (o administrador pode editar a qualquer momento)."
+        idTitulo="titulo-inventario-mestre"
+        descricao="Poções e itens diversos. Durante a sessão, o mestre e o jogador podem adicionar ou remover itens diretamente. Fora da sessão, fica somente leitura (o administrador pode editar a qualquer momento)."
       />
 
       {ficha.editable ? (
@@ -153,7 +155,7 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
           </div>
 
           <FormularioFicha
-            conteudo={normalizarConteudo(ficha.content, periciasCustom)}
+            conteudo={conteudoAtual}
             usuarioId={usuarioId}
             periciasCustom={periciasCustom}
             caminhoDeVolta="/dnd/fichas"

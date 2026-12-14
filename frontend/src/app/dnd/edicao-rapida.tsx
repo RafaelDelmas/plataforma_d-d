@@ -8,7 +8,7 @@ import { PainelMoedas } from './painel-moedas';
 import { PainelUsosPoderes } from './painel-usos-poderes';
 import { useSocketMesa, type EventoDescanso } from './tempo-real/conexao';
 import type { ConteudoFicha, Moedas } from './dados-ficha';
-import type { ItemCatalogoAventura, ItemInventario } from './dados-itens';
+import type { ItemInventario } from './dados-itens';
 
 export const EVENTO_ABRIR_EDICAO_RAPIDA = 'edicao-rapida:abrir';
 
@@ -19,7 +19,6 @@ type Props = {
   moedas: Moedas;
   poderes: ConteudoFicha['powers'];
   itens: ItemInventario[];
-  catalogo: ItemCatalogoAventura[];
   notas: string;
 };
 
@@ -36,7 +35,6 @@ export function EdicaoRapida({
   moedas,
   poderes,
   itens,
-  catalogo,
   notas,
 }: Props) {
   const [aberto, setAberto] = useState(false);
@@ -110,7 +108,7 @@ export function EdicaoRapida({
                 <p className="edicao-rapida-rotulo">Sessão ao vivo · {sessaoNome}</p>
                 <h2 id="titulo-edicao-rapida">Edição rápida</h2>
                 <p className="edicao-rapida-descricao">
-                  Edite só o estado de jogo: inventário/equipamento, moedas, anotações e usos de
+                  Edite só o estado de jogo: equipamentos, inventário, moedas, anotações e usos de
                   magias/poderes. As mudanças valem na hora, sem aprovação da ficha.
                 </p>
               </div>
@@ -137,17 +135,31 @@ export function EdicaoRapida({
                 <PainelUsosPoderes poderes={poderes} />
               </section>
 
-              <section className="edicao-rapida-secao" aria-labelledby="edicao-rapida-inventario">
-                <h3 id="edicao-rapida-inventario">🎒 Inventário e equipamento</h3>
+              <section className="edicao-rapida-secao" aria-labelledby="edicao-rapida-equipamentos">
+                <h3 id="edicao-rapida-equipamentos">⚔️ Equipamentos</h3>
                 <PainelInventario
                   itens={itens}
+                  escopo="equipamentos"
                   podeEditar
                   donoId={usuarioId}
                   sessaoId={sessaoId}
-                  catalogo={catalogo}
-                  titulo="Inventário e equipamento"
+                  titulo="Equipamentos"
+                  idTitulo="titulo-equipamentos-edicao-rapida"
+                  descricao="Armas, armaduras e escudos. Marque o que está equipado; o restante fica na reserva. Tudo salva direto na sessão."
+                />
+              </section>
+
+              <section className="edicao-rapida-secao" aria-labelledby="edicao-rapida-inventario">
+                <h3 id="edicao-rapida-inventario">🎒 Inventário</h3>
+                <PainelInventario
+                  itens={itens}
+                  escopo="inventario"
+                  podeEditar
+                  donoId={usuarioId}
+                  sessaoId={sessaoId}
+                  titulo="Inventário"
                   idTitulo="titulo-inventario-edicao-rapida"
-                  descricao="Adicione, edite, equipe ou remova itens sem sair da edição rápida. Tudo salva direto na sessão."
+                  descricao="Poções e itens diversos. Adicione, edite ou remova sem sair da edição rápida; tudo salva direto na sessão."
                 />
               </section>
 

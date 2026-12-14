@@ -65,12 +65,14 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
     };
   }, [socket, sessaoId, donoId]);
 
-  const equipados = lista.filter((item) => item.equipped);
+  const equipamentos = lista.filter(
+    (item) => item.category === 'arma' || item.category === 'armadura' || item.category === 'escudo',
+  );
+  const equipados = equipamentos.filter((item) => item.equipped);
   const armas = equipados.filter((item) => item.category === 'arma');
   const defesas = equipados.filter((item) => item.category === 'armadura' || item.category === 'escudo');
-  const outros = equipados.filter((item) => item.category !== 'arma' && item.category !== 'armadura' && item.category !== 'escudo');
   const bonusDefesa = defesas.reduce((total, item) => total + item.defense, 0);
-  const naMochila = lista.filter((item) => !item.equipped).length;
+  const naReserva = equipamentos.filter((item) => !item.equipped).length;
 
   return (
     <section className="painel-dnd equipamento-ficha" id="equipamento" aria-labelledby="titulo-equipamento">
@@ -85,14 +87,13 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
         </ul>
       </div>
       <p className="texto-dnd">
-        O que está pronto para uso agora. Para equipar, desequipar ou editar um item, abra o inventário.
+        Armas, armaduras e escudos prontos para uso agora. Durante a sessão, edite e equipe direto nesta seção.
       </p>
 
       {equipados.length === 0 ? (
         <div className="estado-vazio">
           <strong>Nada equipado.</strong>
-          <span>Marque itens como “equipados” no inventário para vê-los aqui.</span>
-          <a href="#inventario" className="botao-dnd-secundario">Abrir inventário</a>
+          <span>Nenhuma arma, armadura ou escudo marcado como equipado.</span>
         </div>
       ) : (
         <div className="equipamento-grade">
@@ -108,21 +109,16 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
               <ul>{defesas.map((item) => <CartaoEquipamento key={item.id} item={item} />)}</ul>
             </div>
           )}
-          {outros.length > 0 && (
-            <div className="equipamento-grupo">
-              <h3>Outros itens equipados</h3>
-              <ul>{outros.map((item) => <CartaoEquipamento key={item.id} item={item} />)}</ul>
-            </div>
-          )}
         </div>
       )}
 
-      <div className="equipamento-rodape">
-        <span className="texto-dnd">
-          {naMochila > 0 ? `${naMochila} item(ns) na mochila` : 'Todos os itens estão equipados.'}
-        </span>
-        <a href="#inventario" className="botao-dnd-secundario">Gerenciar inventário</a>
-      </div>
+      {naReserva > 0 && (
+        <div className="equipamento-rodape">
+          <span className="texto-dnd">
+            {naReserva} equipamento(s) na reserva (não equipado(s)).
+          </span>
+        </div>
+      )}
     </section>
   );
 }

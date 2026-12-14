@@ -3,21 +3,26 @@
 import { useEffect, useMemo, useRef, useState, useActionState, startTransition, type FormEvent } from 'react';
 import { salvarInventario, type EstadoFicha } from './acoes-ficha';
 import {
-  categoriasItem,
+  categoriasItemEquipamento,
+  categoriasItemInventario,
+  ehItemEquipamento,
   iconeCategoriaItem,
   itemPadrao,
   itensPorCategoria,
   normalizarInventario,
   nomeCategoriaItem,
-  type ItemCatalogoAventura,
   type ItemInventario,
 } from './dados-itens';
 import { useSocketMesa, type EventoInventario } from './tempo-real/conexao';
 
 const estadoInicial: EstadoFicha = { situacao: 'inicial', mensagem: '' };
 
+export type EscopoItens = 'equipamentos' | 'inventario';
+
 type Props = {
   itens: ItemInventario[];
+  /** 'equipamentos' = armas, armaduras e escudos; 'inventario' = poções e itens diversos. */
+  escopo?: EscopoItens;
   podeEditar: boolean;
   /** Dono do inventário para gravar pelo endpoint de administrador. Vazio = ficha do próprio jogador. */
   usuarioId?: string;
@@ -25,8 +30,6 @@ type Props = {
   donoId?: string;
   /** Sessão ativa, usada para sincronizar as mudanças ao vivo. */
   sessaoId?: string | null;
-  /** Catálogo da aventura da sessão, para adicionar itens prontos. */
-  catalogo?: ItemCatalogoAventura[];
   titulo?: string;
   descricao?: string;
   /** Id do título da seção (evita duplicar ids quando o painel aparece num modal). */
@@ -37,41 +40,65 @@ function serializarItens(itens: ItemInventario[]) {
   return JSON.stringify(itens);
 }
 
+/**
+ * Editor/visualização de itens da ficha em dois escopos separados:
+ * - equipamentos: armas, armaduras e escudos (com a marcação “Equipado”);
+ * - inventário: poções e itens diversos.
+ *
+ * Cada painel salva apenas o seu escopo e combina com os itens do outro
+ * escopo vindos do servidor, para que editar um não apague o outro.
+ * Sempre grava o array `inventory` completo na API.
+ */
 export function PainelInventario({
   itens,
+  escopo = 'inventario',
   podeEditar,
   usuarioId = '',
   donoId,
   sessaoId = null,
-  catalogo = [],
-  titulo = 'Itens e equipamento',
+  titulo,
   descricao,
   idTitulo = 'titulo-inventario-ficha',
 }: Props) {
   const socket = useSocketMesa();
-  const [lista, setLista] = useState<ItemInventario[]>(() => normalizarInventario(itens));
+  const ehEquipamento = escopo === 'equipamentos';
+  const pertenceAoEscopo = (item: ItemInventario) => ehItemEquipamento(item) === ehEquipamento;
+  const categoriasEscopo = ehEquipamento ? categoriasItemEquipamento : categoriasItemInventario;
+  const categoriaPadrao = categoriasEscopo[0]?.chave ?? 'outro';
+
+  const [lista, setLista] = useState<ItemInventario[]>(() => normalizarInventario(itens).filter(pertenceAoEscopo));
   const [nomeRapido, setNomeRapido] = useState('');
-  const [categoriaRapida, setCategoriaRapida] = useState('arma');
-  const [itemCatalogo, setItemCatalogo] = useState('');
+  const [categoriaRapida, setCategoriaRapida] = useState<string>(categoriaPadrao);
   const [itemExpandido, setItemExpandido] = useState<string | null>(null);
   const [estado, enviar, pendente] = useActionState(salvarInventario, estadoInicial);
-  /** Última versão confirmada pelo servidor; evita descartar edições locais em refresh/polling. */
-  const servidorRef = useRef(serializarItens(normalizarInventario(itens)));
+  /** Itens do outro escopo na última versão do servidor, preservados ao salvar. */
+  const [outros, setOutros] = useState<ItemInventario[]>(() => normalizarInventario(itens).filter((item) => !pertenceAoEscopo(item)));
+  const outrosSerialRef = useRef(serializarItens(outros));
+  /** Última versão confirmada pelo servidor (só do escopo deste painel). */
+  const servidorRef = useRef(serializarItens(normalizarInventario(itens).filter(pertenceAoEscopo)));
 
-  function aplicarDoServidor(novos: ItemInventario[]) {
-    const serialNovo = serializarItens(novos);
+  function aplicarDoServidor(novosTodos: ItemInventario[]) {
+    const normalizados = normalizarInventario(novosTodos);
+    const meus = normalizados.filter(pertenceAoEscopo);
+    const outrosNovos = normalizados.filter((item) => !pertenceAoEscopo(item));
+    const serialOutros = serializarItens(outrosNovos);
+    if (serialOutros !== outrosSerialRef.current) {
+      outrosSerialRef.current = serialOutros;
+      setOutros(outrosNovos);
+    }
+    const serialNovo = serializarItens(meus);
     const serialAnterior = servidorRef.current;
     servidorRef.current = serialNovo;
     setLista((atual) => {
       const serialAtual = serializarItens(atual);
-      if (serialAtual === serialAnterior || serialAtual === serialNovo) return novos;
+      if (serialAtual === serialAnterior || serialAtual === serialNovo) return meus;
       return atual;
     });
   }
 
   useEffect(() => {
     // Sincroniza com a ficha vinda do servidor, preservando alterações locais ainda não salvas.
-    aplicarDoServidor(normalizarInventario(itens));
+    aplicarDoServidor(itens);
   }, [itens]);
 
   useEffect(() => {
@@ -89,6 +116,12 @@ export function PainelInventario({
 
   const grupos = useMemo(() => itensPorCategoria(lista), [lista]);
   const equipados = lista.filter((item) => item.equipped).length;
+  const unidades = lista.reduce((total, item) => total + item.quantity, 0);
+  const bonusDefesaEquipado = ehEquipamento
+    ? lista
+        .filter((item) => item.equipped && (item.category === 'armadura' || item.category === 'escudo'))
+        .reduce((total, item) => total + item.defense, 0)
+    : 0;
 
   function atualizar(indice: number, parcial: Partial<ItemInventario>) {
     setLista((atual) => atual.map((item, posicao) => (
@@ -96,17 +129,25 @@ export function PainelInventario({
     )));
   }
 
-  function montarFormulario(itensParaSalvar: ItemInventario[]) {
+  /** Junta o escopo editado com os itens do outro escopo (sempre equipamentos antes do inventário). */
+  function listaCompleta(listaEscopo: ItemInventario[]) {
+    const meus = listaEscopo
+      .filter((item) => item.name.trim())
+      .map((item) => (ehEquipamento ? item : { ...item, equipped: false }));
+    return ehEquipamento ? [...meus, ...outros] : [...outros, ...meus];
+  }
+
+  function montarFormulario(itensCompletos: ItemInventario[]) {
     const formulario = new FormData();
-    formulario.set('inventario', JSON.stringify(itensParaSalvar.filter((item) => item.name.trim())));
+    formulario.set('inventario', JSON.stringify(itensCompletos));
     if (usuarioId) formulario.set('usuarioId', usuarioId);
     return formulario;
   }
 
-  /** Grava a lista inteira na hora (usado por ações rápidas: adicionar, equipar e catálogo). */
+  /** Grava a lista inteira na hora (usado por ações rápidas: adicionar e equipar). */
   function salvarAgora(novaLista: ItemInventario[]) {
     setLista(novaLista);
-    const formulario = montarFormulario(novaLista);
+    const formulario = montarFormulario(listaCompleta(novaLista));
     startTransition(() => {
       enviar(formulario);
     });
@@ -116,67 +157,56 @@ export function PainelInventario({
     evento.preventDefault();
     const nome = nomeRapido.trim();
     if (!nome || pendente) return;
-    const novo = { ...itemPadrao(categoriaRapida), name: nome };
+    const categoria = categoriasEscopo.some((opcao) => opcao.chave === categoriaRapida)
+      ? categoriaRapida
+      : categoriaPadrao;
+    const novo = { ...itemPadrao(categoria), name: nome };
     salvarAgora([...lista, novo]);
     setNomeRapido('');
     setItemExpandido(null);
   }
 
   function alternarEquipado(indice: number) {
-    if (pendente) return;
+    if (pendente || !ehEquipamento) return;
     salvarAgora(lista.map((item, posicao) => (
       posicao === indice ? { ...item, equipped: !item.equipped } : item
     )));
   }
 
-  function adicionarDoCatalogo() {
-    if (pendente) return;
-    const escolhido = catalogo.find((item) => item.id === itemCatalogo);
-    if (!escolhido) return;
-    salvarAgora([
-      ...lista,
-      {
-        id: crypto.randomUUID(),
-        name: escolhido.name,
-        category: escolhido.category,
-        quantity: 1,
-        description: escolhido.description,
-        damage: escolhido.damage,
-        defense: escolhido.defense,
-        value: escolhido.value,
-        equipped: false,
-        icon: escolhido.icon || iconeCategoriaItem(escolhido.category),
-      },
-    ]);
-    setItemCatalogo('');
-  }
+  const tituloPadrao = ehEquipamento ? 'Equipamentos' : 'Inventário';
+  const descricaoPadrao = ehEquipamento
+    ? 'Armas, armaduras e escudos. Marque como “Equipado” o que está em uso; o restante fica na reserva. Durante a sessão, você e o mestre podem editar sem aprovação.'
+    : 'Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, você e o mestre podem adicionar ou remover itens sem aprovação.';
 
   return (
     <section className="painel-dnd inventario-ficha" aria-labelledby={idTitulo}>
       <div className="cabecalho-secao-dnd">
         <h2 id={idTitulo}>
-          {titulo}
+          {titulo ?? tituloPadrao}
           {sessaoId && <span className="chip-status active">ao vivo</span>}
         </h2>
         <ul className="chips-ficha inventario-resumo">
-          <li className="chip-ficha">{lista.length} linha(s)</li>
-          <li className="chip-ficha">{lista.reduce((total, item) => total + item.quantity, 0)} unidade(s)</li>
-          {equipados > 0 && <li className="chip-ficha">{equipados} equipado(s)</li>}
+          <li className="chip-ficha">
+            {lista.length} {ehEquipamento ? (lista.length === 1 ? 'equipamento' : 'equipamentos') : `${lista.length} linha(s)`}
+          </li>
+          <li className="chip-ficha">{unidades} unidade(s)</li>
+          {ehEquipamento && equipados > 0 && <li className="chip-ficha">{equipados} equipado(s)</li>}
+          {ehEquipamento && bonusDefesaEquipado !== 0 && (
+            <li className="chip-ficha">{bonusDefesaEquipado > 0 ? '+' : ''}{bonusDefesaEquipado} CA</li>
+          )}
         </ul>
       </div>
-      <p className="texto-dnd">
-        {descricao ?? 'Armas, armaduras, escudos, poções e itens quaisquer. Durante a sessão, você e o mestre podem adicionar ou remover itens sem passar pela aprovação da ficha. As moedas ficam na seção própria da ficha.'}
-      </p>
+      <p className="texto-dnd">{descricao ?? descricaoPadrao}</p>
 
       {podeEditar && (
         <div className="inventario-rapido">
           <form className="inventario-adicionar-rapido" onSubmit={adicionarRapido}>
             <label className="campo inventario-campo-nome">
-              <span>Adicionar item rápido</span>
+              <span>{ehEquipamento ? 'Adicionar equipamento rápido' : 'Adicionar item rápido'}</span>
               <input
                 value={nomeRapido}
                 onChange={(evento) => setNomeRapido(evento.target.value)}
-                placeholder="Ex.: Poção de cura, chave, espada longa…"
+                placeholder={ehEquipamento ? 'Ex.: Espada longa, cota de malha, escudo…' : 'Ex.: Poção de cura, corda, tocha…'}
                 maxLength={120}
                 disabled={pendente}
               />
@@ -188,7 +218,7 @@ export function PainelInventario({
                 onChange={(evento) => setCategoriaRapida(evento.target.value)}
                 disabled={pendente}
               >
-                {categoriasItem.map((opcao) => (
+                {categoriasEscopo.map((opcao) => (
                   <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
                 ))}
               </select>
@@ -197,44 +227,18 @@ export function PainelInventario({
               {pendente ? 'Salvando…' : '+ Adicionar'}
             </button>
           </form>
-
-          {catalogo.length > 0 && (
-            <div className="inventario-catalogo-rapido">
-              <label className="campo campo-largo">
-                <span>Adicionar do catálogo da aventura</span>
-                <select
-                  value={itemCatalogo}
-                  onChange={(evento) => setItemCatalogo(evento.target.value)}
-                  disabled={pendente}
-                >
-                  <option value="">Escolher item…</option>
-                  {catalogo.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.icon ? `${item.icon} ` : ''}{item.name} · {nomeCategoriaItem(item.category)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="botao-dnd-secundario"
-                disabled={!itemCatalogo || pendente}
-                onClick={adicionarDoCatalogo}
-              >
-                + Do catálogo
-              </button>
-            </div>
-          )}
         </div>
       )}
 
       {lista.length === 0 ? (
         <div className="estado-vazio">
-          <strong>Inventário vazio.</strong>
+          <strong>{ehEquipamento ? 'Nenhum equipamento registrado.' : 'Inventário vazio.'}</strong>
           <span>
             {podeEditar
-              ? 'Digite o nome acima e toque em + Adicionar para incluir o primeiro item.'
-              : 'Nenhum item registrado nesta ficha.'}
+              ? `Digite o nome acima e toque em + Adicionar para incluir o primeiro ${ehEquipamento ? 'equipamento' : 'item'}.`
+              : ehEquipamento
+                ? 'Nenhuma arma, armadura ou escudo registrado nesta ficha.'
+                : 'Nenhuma poção ou item diverso registrado nesta ficha.'}
           </span>
         </div>
       ) : podeEditar ? (
@@ -242,13 +246,13 @@ export function PainelInventario({
           {lista.map((item, indice) => {
             const aberto = itemExpandido === item.id;
             const detalhes = [
-              item.damage,
+              item.category === 'arma' ? item.damage : '',
               item.defense !== 0 ? `${item.defense > 0 ? '+' : ''}${item.defense} CA` : '',
               item.value,
             ].filter(Boolean).join(' · ');
             return (
               <div
-                className={`item-inventario-edicao${item.equipped ? ' equipado' : ''}${aberto ? ' aberto' : ''}`}
+                className={`item-inventario-edicao${ehEquipamento && item.equipped ? ' equipado' : ''}${aberto ? ' aberto' : ''}`}
                 key={item.id}
               >
                 <div className="item-inventario-linha">
@@ -266,19 +270,24 @@ export function PainelInventario({
                         {item.name || 'Item sem nome'}
                         {item.quantity !== 1 && <span className="inventario-qtd"> ×{item.quantity}</span>}
                       </strong>
-                      <small>{detalhes || nomeCategoriaItem(item.category)}{item.equipped ? ' · equipado' : ''}</small>
+                      <small>
+                        {detalhes || nomeCategoriaItem(item.category)}
+                        {ehEquipamento && item.equipped ? ' · equipado' : ''}
+                      </small>
                     </span>
                   </button>
 
-                  <label className="item-equipado item-equipado-linha" title="Item equipado">
-                    <input
-                      type="checkbox"
-                      checked={item.equipped}
-                      disabled={pendente}
-                      onChange={() => alternarEquipado(indice)}
-                    />
-                    <span>Equipado</span>
-                  </label>
+                  {ehEquipamento && (
+                    <label className="item-equipado item-equipado-linha" title="Item equipado">
+                      <input
+                        type="checkbox"
+                        checked={item.equipped}
+                        disabled={pendente}
+                        onChange={() => alternarEquipado(indice)}
+                      />
+                      <span>Equipado</span>
+                    </label>
+                  )}
                   <button
                     type="button"
                     className="botao-dnd-secundario pequeno item-editar-toggle"
@@ -303,7 +312,7 @@ export function PainelInventario({
                         className="item-nome"
                         value={item.name}
                         maxLength={120}
-                        placeholder="Nome do item"
+                        placeholder={ehEquipamento ? 'Nome do equipamento' : 'Nome do item'}
                         aria-label="Nome do item"
                         onChange={(evento) => atualizar(indice, { name: evento.target.value })}
                       />
@@ -329,7 +338,10 @@ export function PainelInventario({
                             icon: item.icon || iconeCategoriaItem(evento.target.value),
                           })}
                         >
-                          {categoriasItem.map((opcao) => (
+                          {!categoriasEscopo.some((opcao) => opcao.chave === item.category) && (
+                            <option value={item.category}>{nomeCategoriaItem(item.category)}</option>
+                          )}
+                          {categoriasEscopo.map((opcao) => (
                             <option key={opcao.chave} value={opcao.chave}>{opcao.nome}</option>
                           ))}
                         </select>
@@ -346,27 +358,31 @@ export function PainelInventario({
                           })}
                         />
                       </label>
-                      <label className="campo campo-mini">
-                        <span>Defesa</span>
-                        <input
-                          type="number"
-                          min={-99}
-                          max={99}
-                          value={item.defense}
-                          onChange={(evento) => atualizar(indice, {
-                            defense: Math.min(99, Math.max(-99, Number.parseInt(evento.target.value, 10) || 0)),
-                          })}
-                        />
-                      </label>
-                      <label className="campo campo-mini">
-                        <span>Dano</span>
-                        <input
-                          value={item.damage}
-                          maxLength={120}
-                          placeholder="1d8"
-                          onChange={(evento) => atualizar(indice, { damage: evento.target.value })}
-                        />
-                      </label>
+                      {ehEquipamento && (
+                        <label className="campo campo-mini">
+                          <span>Defesa</span>
+                          <input
+                            type="number"
+                            min={-99}
+                            max={99}
+                            value={item.defense}
+                            onChange={(evento) => atualizar(indice, {
+                              defense: Math.min(99, Math.max(-99, Number.parseInt(evento.target.value, 10) || 0)),
+                            })}
+                          />
+                        </label>
+                      )}
+                      {ehEquipamento && (
+                        <label className="campo campo-mini">
+                          <span>Dano</span>
+                          <input
+                            value={item.damage}
+                            maxLength={120}
+                            placeholder="1d8"
+                            onChange={(evento) => atualizar(indice, { damage: evento.target.value })}
+                          />
+                        </label>
+                      )}
                       <label className="campo campo-mini">
                         <span>Valor</span>
                         <input
@@ -381,7 +397,7 @@ export function PainelInventario({
                       rows={2}
                       maxLength={2000}
                       value={item.description}
-                      placeholder="Descrição, propriedades, observações…"
+                      placeholder={ehEquipamento ? 'Propriedades, bônus, observações…' : 'Efeito, quantidade de cargas, observações…'}
                       aria-label={`Descrição de ${item.name || 'item'}`}
                       onChange={(evento) => atualizar(indice, { description: evento.target.value })}
                     />
@@ -404,12 +420,12 @@ export function PainelInventario({
                       <strong>
                         {item.name}
                         {item.quantity > 1 && <span className="inventario-qtd"> ×{item.quantity}</span>}
-                        {item.equipped && <span className="selo-equipado">equipado</span>}
+                        {ehEquipamento && item.equipped && <span className="selo-equipado">equipado</span>}
                       </strong>
                       {(item.damage || item.defense > 0 || item.value) && (
                         <small>
                           {[
-                            item.damage,
+                            item.category === 'arma' ? item.damage : '',
                             item.defense > 0 ? `+${item.defense} CA` : '',
                             item.value,
                           ].filter(Boolean).join(' · ')}
@@ -427,17 +443,19 @@ export function PainelInventario({
 
       {podeEditar && (
         <form action={enviar} className="formulario-inventario">
-          <input type="hidden" name="inventario" value={JSON.stringify(lista.filter((item) => item.name.trim()))} />
+          <input type="hidden" name="inventario" value={JSON.stringify(listaCompleta(lista))} />
           {usuarioId && <input type="hidden" name="usuarioId" value={usuarioId} />}
           <p className="ajuda-campo inventario-ajuda">
-            Adicionar item, trocar do catálogo e marcar “Equipado” já salvam na hora. Depois de editar os campos de um item, toque em Salvar inventário.
+            {ehEquipamento
+              ? 'Adicionar equipamento e marcar “Equipado” já salvam na hora. Depois de editar os campos de um equipamento, toque em Salvar equipamentos.'
+              : 'Adicionar item já salva na hora. Depois de editar os campos de um item, toque em Salvar inventário.'}
           </p>
           <div className="inventario-salvar-fixo">
             {estado.mensagem && (
               <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
             )}
             <button type="submit" className="botao-dnd" disabled={pendente}>
-              {pendente ? 'Salvando…' : 'Salvar inventário'}
+              {pendente ? 'Salvando…' : ehEquipamento ? 'Salvar equipamentos' : 'Salvar inventário'}
             </button>
           </div>
         </form>

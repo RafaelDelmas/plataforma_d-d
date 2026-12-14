@@ -60,6 +60,17 @@ export function nomeCategoriaItem(categoria: string) {
   return categoriasItem.find((item) => item.chave === categoria)?.nome ?? categoria;
 }
 
+/** Categorias de equipamento: armas, armaduras e escudos. */
+const categoriasEquipamento = new Set<string>(['arma', 'armadura', 'escudo']);
+
+/** Equipamentos ficam na seção própria; poções e itens diversos vão para o inventário. */
+export function ehItemEquipamento(item: Pick<ItemInventario, 'category'>) {
+  return categoriasEquipamento.has(item.category);
+}
+
+export const categoriasItemEquipamento = categoriasItem.filter((opcao) => categoriasEquipamento.has(opcao.chave));
+export const categoriasItemInventario = categoriasItem.filter((opcao) => !categoriasEquipamento.has(opcao.chave));
+
 export function iconeCategoriaItem(categoria: string) {
   return categoriasItem.find((item) => item.chave === categoria)?.icone ?? '📦';
 }

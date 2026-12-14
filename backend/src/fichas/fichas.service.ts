@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { isUUID } from 'class-validator';
 import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { condicoes, convites, fichas, itensCatalogoAventura, pericias, sessoesJogo, usuarios, type ItemInventario } from '../banco/esquema.js';
+import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios, type ItemInventario } from '../banco/esquema.js';
 import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
 import { chaveDePericia, chavesPericias, normalizarConteudo } from './fichas.conteudo.js';
 import type { ConteudoFichaDto, CriarPericiaDto, ItemInventarioDto } from './fichas.dto.js';
@@ -31,31 +31,11 @@ export class ServicoFichas {
           .where(and(eq(condicoes.sessaoId, sessaoAtiva.id), eq(condicoes.usuarioId, usuarioId)))
           .orderBy(condicoes.criadoEm)
       : [];
-    const catalogoDaSessao = sessaoAtiva?.adventureId
-      ? await this.servicoBanco.banco
-          .select({
-            id: itensCatalogoAventura.id,
-            name: itensCatalogoAventura.nome,
-            category: itensCatalogoAventura.categoria,
-            description: itensCatalogoAventura.descricao,
-            damage: itensCatalogoAventura.dano,
-            defense: itensCatalogoAventura.defesa,
-            value: itensCatalogoAventura.valor,
-            icon: itensCatalogoAventura.icone,
-            createdAt: itensCatalogoAventura.criadoEm,
-            updatedAt: itensCatalogoAventura.atualizadoEm,
-          })
-          .from(itensCatalogoAventura)
-          .where(eq(itensCatalogoAventura.aventuraId, sessaoAtiva.adventureId))
-          .orderBy(itensCatalogoAventura.categoria, itensCatalogoAventura.nome)
-      : [];
     return {
       content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
       updatedAt: linha?.atualizadoEm ?? null,
       editable: Boolean(sessaoAtiva),
       liveSession: sessaoAtiva,
-      /** Catálogo de itens da aventura da sessão ativa, para o jogador adicionar itens prontos. */
-      sessionCatalog: catalogoDaSessao,
       conditions: minhasCondicoes,
       pendingContent: linha?.conteudoPendente ?? null,
       pendingAt: linha?.pendenteEm ?? null,
