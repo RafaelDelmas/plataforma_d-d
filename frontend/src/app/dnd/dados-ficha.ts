@@ -92,8 +92,6 @@ export type Mensagem = {
   createdAt: string;
 };
 
-export type MapaXp = Record<string, number>;
-
 /** Imagem do mural da sessão (mapa, retrato, pista ou handout). */
 export type ImagemSessao = {
   id: string;

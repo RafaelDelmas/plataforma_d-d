@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { encerrarSessao, iniciarSessao, vincularAventura } from '../../acoes-sessoes';
-import { normalizarConteudo, type BatalhaSessao, type CronometroSessao, type ImagemSessao, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
+import { normalizarConteudo, type BatalhaSessao, type CronometroSessao, type ImagemSessao, type LinhaMesa, type MapaCombate, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
 import { FormularioConvite } from '../../formulario-convite';
 import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
 import { GaleriaSessao } from '../../galeria-sessao';
@@ -39,7 +39,6 @@ type DetalheSessao = {
   pendingInvites: { id: string; userId: string; name: string; email: string; createdAt: string }[];
   board: LinhaMesa[];
   notes: string | null;
-  xp: MapaXp | null;
   rolls: Rolagem[];
   combatMap: MapaCombate | null;
   timer: CronometroSessao | null;
@@ -259,7 +258,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
             isOwner={sessao.isOwner}
             mestre={usuario.role === 'admin' || usuario.isMaster}
             board={sessao.board}
-            xp={sessao.xp}
           />
         </div>
       ),

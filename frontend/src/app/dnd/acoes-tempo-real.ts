@@ -177,57 +177,6 @@ export async function salvarNotas(_estado: EstadoMesa, formulario: FormData): Pr
   return { situacao: 'sucesso', mensagem: 'Notas da mesa salvas.' };
 }
 
-export async function concederXp(_estado: EstadoMesa, formulario: FormData): Promise<EstadoMesa> {
-  const token = await obterTokenSessao();
-  if (!token) redirect('/login');
-
-  const sessaoId = lerTexto(formulario, 'sessaoId');
-  const userId = lerTexto(formulario, 'userId');
-  const amount = lerInteiro(formulario, 'amount');
-  if (!sessaoId || !userId) return { situacao: 'erro', mensagem: 'Participante inválido.' };
-  if (amount === null || amount < -999999 || amount > 999999) {
-    return { situacao: 'erro', mensagem: 'Valor de XP inválido.' };
-  }
-
-  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/xp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId, amount }),
-  }, token).catch(() => null);
-  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível conceder XP.' };
-
-  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para conceder XP.');
-  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
-  if (!resposta.ok) {
-    return { situacao: 'erro', mensagem: await mensagemDaResposta(resposta, 'Não foi possível conceder XP.') };
-  }
-
-  revalidar(formulario);
-  return { situacao: 'sucesso', mensagem: '' };
-}
-
-export async function limparXp(_estado: EstadoMesa, formulario: FormData): Promise<EstadoMesa> {
-  const token = await obterTokenSessao();
-  if (!token) redirect('/login');
-
-  const sessaoId = lerTexto(formulario, 'sessaoId');
-  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
-
-  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/xp`, {
-    method: 'DELETE',
-  }, token).catch(() => null);
-  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível limpar o XP.' };
-
-  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para limpar o XP.');
-  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
-  if (!resposta.ok) {
-    return { situacao: 'erro', mensagem: await mensagemDaResposta(resposta, 'Não foi possível limpar o XP.') };
-  }
-
-  revalidar(formulario);
-  return { situacao: 'sucesso', mensagem: 'XP zerado.' };
-}
-
 function normalizarTokens(bruto: unknown): { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] | null {
   if (!Array.isArray(bruto) || bruto.length > 100) return null;
   const tokens: { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] = [];

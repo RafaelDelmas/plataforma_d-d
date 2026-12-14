@@ -4,18 +4,15 @@ import { useEffect, useActionState, useState } from 'react';
 import {
   atualizarVida,
   aplicarCondicao,
-  concederXp,
-  limparXp,
   removerCondicao,
   type EstadoMesa,
 } from './acoes-tempo-real';
-import type { LinhaMesa, MapaXp } from './dados-ficha';
+import type { LinhaMesa } from './dados-ficha';
 import {
   useSocketMesa,
   type EventoCondicaoAdicionada,
   type EventoCondicaoRemovida,
   type EventoVida,
-  type EventoXp,
 } from './tempo-real/conexao';
 
 const estadoInicial: EstadoMesa = { situacao: 'inicial', mensagem: '' };
@@ -47,26 +44,20 @@ type Props = {
   /** Admin ou isMaster: controla a vida de todos os participantes. */
   mestre?: boolean;
   board: LinhaMesa[];
-  xp: MapaXp | null;
 };
 
-export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board, xp }: Props) {
+export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board }: Props) {
   const socket = useSocketMesa();
   const [linhas, setLinhas] = useState(board);
   const [textos, setTextos] = useState<Record<string, string>>({});
   const [ajustes, setAjustes] = useState<Record<string, string>>({});
-  const [totais, setTotais] = useState<MapaXp>(xp ?? {});
 
   const [estadoVida, enviarVida, vidaPendente] = useActionState(atualizarVida, estadoInicial);
   const [estadoCondicao, enviarCondicao, condicaoPendente] = useActionState(aplicarCondicao, estadoInicial);
   const [estadoRemocao, remover, remocaoPendente] = useActionState(removerCondicao, estadoInicial);
-  const [estadoXp, conceder, xpPendente] = useActionState(concederXp, estadoInicial);
-  const [estadoZerar, zerar, zerarPendente] = useActionState(limparXp, estadoInicial);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
   useEffect(() => setLinhas(board), [board]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
-  useEffect(() => setTotais(xp ?? {}), [xp]);
 
   useEffect(() => {
     if (!socket) return;
@@ -99,32 +90,18 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board
           : linha
       )));
     };
-    const aoXp = (evento: EventoXp) => {
-      if (evento.sessaoId !== sessaoId) return;
-      setTotais(evento.xp ?? {});
-    };
     socket.on('mesa:vida', aoVida);
     socket.on('mesa:condicao-adicionada', aoAdicionar);
     socket.on('mesa:condicao-removida', aoRemover);
-    socket.on('mesa:xp', aoXp);
     return () => {
       socket.off('mesa:vida', aoVida);
       socket.off('mesa:condicao-adicionada', aoAdicionar);
       socket.off('mesa:condicao-removida', aoRemover);
-      socket.off('mesa:xp', aoXp);
     };
   }, [socket, sessaoId]);
 
   return (
     <div className="mesa-viva">
-      {isOwner && (
-        <form action={zerar} className="controle-xp-zerar">
-          <input type="hidden" name="sessaoId" value={sessaoId} />
-          <button type="submit" disabled={zerarPendente}>
-            Zerar XP
-          </button>
-        </form>
-      )}
       {linhas.map((linha) => {
         const semFolha = linha.maximum <= 0;
         const podeVida = isOwner || mestre || linha.userId === usuarioId;
@@ -138,10 +115,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board
           <div key={linha.userId} className="linha-mesa">
             <span className="detalhes-ficha">
               <strong>{linha.name}</strong>
-              <small>
-                {linha.userId === usuarioId ? 'Você' : 'Jogador'}
-                {isOwner && <> · {totais[linha.userId] ?? 0} XP</>}
-              </small>
+              <small>{linha.userId === usuarioId ? 'Você' : 'Jogador'}</small>
             </span>
 
             {podeVida && !semFolha ? (
@@ -308,24 +282,6 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board
                 </form>
               )}
             </div>
-
-            {isOwner && (
-              <form action={conceder} className="controle-xp">
-                <input type="hidden" name="sessaoId" value={sessaoId} />
-                <input type="hidden" name="userId" value={linha.userId} />
-                <input
-                  type="number"
-                  name="amount"
-                  defaultValue={100}
-                  min={-999999}
-                  max={999999}
-                  aria-label={`XP para ${linha.name}`}
-                />
-                <button type="submit" disabled={xpPendente}>
-                  + XP
-                </button>
-              </form>
-            )}
           </div>
         );
       })}
@@ -338,12 +294,6 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board
       )}
       {estadoRemocao.mensagem && (
         <p className={`aviso ${estadoRemocao.situacao}`} aria-live="polite">{estadoRemocao.mensagem}</p>
-      )}
-      {estadoXp.mensagem && (
-        <p className={`aviso ${estadoXp.situacao}`} aria-live="polite">{estadoXp.mensagem}</p>
-      )}
-      {estadoZerar.mensagem && (
-        <p className={`aviso ${estadoZerar.situacao}`} aria-live="polite">{estadoZerar.mensagem}</p>
       )}
     </div>
   );

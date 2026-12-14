@@ -17,7 +17,7 @@ export function FormularioExcluirSessao({
   sessaoId,
   rotulo = 'Excluir sessão',
   className = 'botao-dnd-secundario perigo',
-  confirmacao = 'Excluir esta sessão e tudo o que nela foi criado (convites, condições, XP, rolagens, chat, notas e mapa de combate)? Esta ação não pode ser desfeita.',
+  confirmacao = 'Excluir esta sessão e tudo o que nela foi criado (convites, condições, rolagens, notas e mapas)? Esta ação não pode ser desfeita.',
 }: Props) {
   const [estado, enviar, pendente] = useActionState(excluirSessao, estadoInicial);
 
