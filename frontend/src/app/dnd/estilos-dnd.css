@@ -2918,6 +2918,168 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   padding: 1rem;
 }
 .editor-mapa-topo { grid-area: topo; }
+.editor-geradores-toggle {
+  padding: .3rem .7rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dnd-texto);
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.editor-geradores-toggle:hover,
+.editor-geradores-toggle.ativo {
+  border-color: var(--dnd-ouro);
+  color: var(--dnd-ouro-claro);
+  background: rgb(232 185 85 / .1);
+}
+.editor-geradores {
+  flex: 1 1 100%;
+  display: grid;
+  gap: .7rem;
+  padding: .8rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 12px;
+  background: rgb(15 13 21 / .55);
+}
+.editor-geradores-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.editor-geradores-cabecalho strong {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: .98rem;
+}
+.editor-geradores-dica {
+  margin: .2rem 0 0;
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  line-height: 1.45;
+}
+.editor-geradores-fechar {
+  width: 1.8rem;
+  height: 1.8rem;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dnd-texto-suave);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.editor-geradores-fechar:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro); }
+.editor-geradores-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: .5rem;
+}
+.editor-gerador-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'glifo nome'
+    'desc desc';
+  gap: .15rem .5rem;
+  padding: .6rem .7rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 10px;
+  background: var(--dnd-superficie);
+  color: var(--dnd-texto);
+  text-align: left;
+  cursor: pointer;
+}
+.editor-gerador-card:hover { border-color: var(--dnd-ouro-claro); }
+.editor-gerador-card.ativo {
+  border-color: var(--dnd-ouro);
+  background: rgb(232 185 85 / .12);
+  box-shadow: inset 0 0 0 1px var(--dnd-ouro);
+}
+.editor-gerador-glifo { grid-area: glifo; font-size: 1.35rem; line-height: 1; }
+.editor-gerador-nome { grid-area: nome; align-self: center; font-weight: 700; }
+.editor-gerador-descricao {
+  grid-area: desc;
+  color: var(--dnd-texto-suave);
+  font-size: .75rem;
+  line-height: 1.4;
+}
+.editor-geradores-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .6rem;
+}
+.editor-gerador-campo {
+  display: grid;
+  gap: .2rem;
+  color: var(--dnd-texto-suave);
+  font-size: .72rem;
+}
+.editor-gerador-campo select {
+  padding: .32rem .5rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 6px;
+  background: var(--dnd-superficie);
+  color: var(--dnd-texto);
+  font-size: .82rem;
+}
+.editor-gerador-substituir {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding-bottom: .35rem;
+  font-size: .8rem;
+  color: var(--dnd-texto);
+}
+.editor-gerador-gerar {
+  padding: .5rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--dnd-ouro);
+  color: #4a3200;
+  font-weight: 800;
+  cursor: pointer;
+}
+.editor-gerador-gerar:hover { filter: brightness(1.08); }
+.editor-geradores-aviso { margin: 0; color: #fca5a5; font-size: .75rem; }
+.editor-geradores-mensagem { margin: 0; color: var(--dnd-ouro-claro); font-size: .78rem; }
+.editor-arquivo-mensagem {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--dnd-ouro-claro);
+  font-size: .78rem;
+}
+.editor-arquivo-mensagem.erro { color: #fca5a5; }
+.editor-selecao-lista {
+  display: grid;
+  gap: .3rem;
+  max-height: 15rem;
+  margin: .5rem 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.editor-selecao-lista li {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .28rem .45rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 6px;
+  background: rgb(15 13 21 / .35);
+  font-size: .78rem;
+}
+.editor-selecao-lista li span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .editor-mapa-barra { grid-area: barra; }
 .editor-mapa-aviso { grid-area: aviso; margin: 0 !important; }
 .editor-mapa-canvas {

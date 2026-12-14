@@ -24,6 +24,16 @@ import { glifoDe, gruposIcones, iconesPorGrupo, rotuloDe, type GrupoIcone } from
 import { titulosMapa, tipoTituloPorChave } from '../../titulos-mapa';
 import { RosaVentos } from '../../rosa-ventos';
 import { GerenciadorSpritesMapa } from './gerenciador-sprites-mapa';
+import {
+  dimensoesGeracao,
+  geradoresMapa,
+  gerarMapaAleatorio,
+  LIMITE_COORDENADA,
+  tamanhosGeracao,
+  type TamanhoGeracao,
+  type TipoGeradorMapa,
+} from './geradores-mapa';
+import { exportarMapaJson, lerMapaJson, nomeArquivoMapa } from './json-mapa';
 
 const estadoInicial: EstadoMapaPessoal = { situacao: 'inicial', mensagem: '' };
 const CELULA_BASE = 40;
@@ -93,6 +103,7 @@ function codigoCriatura(criatura: CriaturaBestiario) {
 
 type Modo =
   | 'selecao'
+  | 'selecionar-area'
   | 'pincel-chao'
   | 'retangulo-chao'
   | 'borracha-chao'
@@ -102,6 +113,7 @@ type Modo =
 
 const MODOS: { chave: Modo; rotulo: string; dica: string }[] = [
   { chave: 'selecao', rotulo: 'Selecionar / Mover', dica: 'Clique num elemento para selecionar; arraste para mover; Delete remove.' },
+  { chave: 'selecionar-area', rotulo: 'Selecionar área', dica: 'Arraste para desenhar um retângulo e selecionar vários elementos; arraste um deles para mover o grupo; Delete apaga todos.' },
   { chave: 'pincel-chao', rotulo: 'Pincel de chão', dica: 'Escolha uma cor e arraste nos quadrados para pintar o chão.' },
   { chave: 'retangulo-chao', rotulo: 'Retângulo de chão', dica: 'Arraste para preencher uma área inteira com a cor escolhida.' },
   { chave: 'borracha-chao', rotulo: 'Borrar chão', dica: 'Arraste para remover o chão pintado, sprites e títulos.' },
@@ -295,18 +307,27 @@ export function EditorMapaPessoal({
   const [tituloTexto, setTituloTexto] = useState(titulosMapa[0].textoPadrao);
   const [tituloFonte, setTituloFonte] = useState(18);
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  const [idsSelecionados, setIdsSelecionados] = useState<string[]>([]);
+  const [areaSelecao, setAreaSelecao] = useState<RetanguloChao | null>(null);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [mouseCelula, setMouseCelula] = useState<{ coluna: number; linha: number } | null>(null);
   const [retangulo, setRetangulo] = useState<RetanguloChao | null>(null);
   const [sujo, setSujo] = useState(false);
+  const [painelGeradorAberto, setPainelGeradorAberto] = useState(false);
+  const [tipoGerador, setTipoGerador] = useState<TipoGeradorMapa>('vila');
+  const [tamanhoGerador, setTamanhoGerador] = useState<TamanhoGeracao>('medio');
+  const [substituirGerado, setSubstituirGerado] = useState(false);
+  const [mensagemGerador, setMensagemGerador] = useState('');
+  const [mensagemArquivo, setMensagemArquivo] = useState<{ texto: string; erro: boolean } | null>(null);
   const acaoSalvar: (estado: EstadoMapaPessoal, formulario: FormData) => Promise<EstadoMapaPessoal> =
     aventura ? salvarMapaAventura : salvarMapaPessoal;
   const [estado, enviar, pendente] = useActionState(acaoSalvar, estadoInicial);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const quadroRef = useRef<HTMLDivElement>(null);
+  const inputImportacaoRef = useRef<HTMLInputElement>(null);
   const retanguloRef = useRef<RetanguloChao | null>(null);
   const arrastoRegistradoRef = useRef(false);
   const estadoRef = useRef<InstantaneoMapa>({ chao, elementos });
@@ -340,6 +361,7 @@ export function EditorMapaPessoal({
     setChao(anterior.chao);
     setElementos(anterior.elementos);
     setSelecionadoId(null);
+    setIdsSelecionados([]);
     historicoRef.current = {
       passado: historico.passado.slice(0, -1),
       futuro: [atual, ...historico.futuro].slice(0, LIMITE_HISTORICO),
@@ -355,6 +377,7 @@ export function EditorMapaPessoal({
     setChao(proximo.chao);
     setElementos(proximo.elementos);
     setSelecionadoId(null);
+    setIdsSelecionados([]);
     historicoRef.current = {
       passado: [...historico.passado, atual].slice(-LIMITE_HISTORICO),
       futuro: historico.futuro.slice(1),
@@ -429,7 +452,7 @@ export function EditorMapaPessoal({
         else desfazer();
         return;
       }
-      if (atalho && !digitando && tecla === 'd' && selecionadoId) {
+      if (atalho && !digitando && tecla === 'd' && idsSelecionados.length === 1 && selecionadoId) {
         evento.preventDefault();
         const atual = estadoRef.current;
         const original = atual.elementos.find((elemento) => elemento.id === selecionadoId);
@@ -445,15 +468,25 @@ export function EditorMapaPessoal({
         };
         setElementos([...atual.elementos, copia]);
         setSelecionadoId(copia.id);
+        setIdsSelecionados([copia.id]);
         return;
       }
-      if (digitando || !selecionadoId) return;
+      if (digitando || idsSelecionados.length === 0) return;
+
+      if (evento.key === 'Escape') {
+        evento.preventDefault();
+        setSelecionadoId(null);
+        setIdsSelecionados([]);
+        return;
+      }
 
       if (evento.key === 'Delete' || evento.key === 'Backspace') {
         evento.preventDefault();
+        const alvos = new Set(idsSelecionados);
         registrarHistorico();
-        setElementos((atual) => atual.filter((elemento) => elemento.id !== selecionadoId));
+        setElementos((atual) => atual.filter((elemento) => !alvos.has(elemento.id)));
         setSelecionadoId(null);
+        setIdsSelecionados([]);
         return;
       }
 
@@ -468,33 +501,51 @@ export function EditorMapaPessoal({
 
       evento.preventDefault();
       const atual = estadoRef.current;
-      const elemento = atual.elementos.find((item) => item.id === selecionadoId);
-      if (!elemento) return;
+      const alvos = new Set(idsSelecionados);
+      const selecionadosAtuais = atual.elementos.filter((item) => alvos.has(item.id));
+      if (selecionadosAtuais.length === 0) return;
       const passo = evento.shiftKey ? 5 : 1;
-      const destino = {
-        coluna: elemento.column + direcao.coluna * passo,
-        linha: elemento.row + direcao.linha * passo,
-      };
-      const ocupada = atual.elementos.some(
-        (outro) =>
-          outro.id !== elemento.id &&
-          outro.column === destino.coluna &&
-          outro.row === destino.linha,
+      const propostas = selecionadosAtuais.map((item) => ({
+        id: item.id,
+        column: item.column + direcao.coluna * passo,
+        row: item.row + direcao.linha * passo,
+      }));
+      const ocupadas = new Set(
+        atual.elementos
+          .filter((item) => !alvos.has(item.id))
+          .map((item) => chaveCelula(item.column, item.row)),
       );
-      if (ocupada) return;
+      const valido = propostas.every(
+        (proposta) =>
+          proposta.column >= 0 &&
+          proposta.row >= 0 &&
+          proposta.column <= LIMITE_COORDENADA &&
+          proposta.row <= LIMITE_COORDENADA &&
+          !ocupadas.has(chaveCelula(proposta.column, proposta.row)),
+      );
+      if (!valido) return;
       registrarHistorico();
-      setElementos(atual.elementos.map((item) =>
-        item.id === elemento.id ? { ...item, ...destino } : item,
-      ));
+      const destinos = new Map(propostas.map((proposta) => [proposta.id, proposta]));
+      setElementos(atual.elementos.map((item) => {
+        const destino = destinos.get(item.id);
+        return destino ? { ...item, column: destino.column, row: destino.row } : item;
+      }));
     };
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [selecionadoId, registrarHistorico, desfazer, refazer]);
+  }, [selecionadoId, idsSelecionados, registrarHistorico, desfazer, refazer]);
   const arrastoRef = useRef<{ id: string; colunaInicial: number; linhaInicial: number } | null>(null);
+  const arrastoGrupoRef = useRef<{
+    inicio: Celula;
+    originais: { id: string; column: number; row: number }[];
+  } | null>(null);
+  const ultimoDeltaRef = useRef<{ coluna: number; linha: number } | null>(null);
+  const areaSelecaoRef = useRef<RetanguloChao | null>(null);
   const ultimaPintadaRef = useRef<string | null>(null);
 
   const selecionado = elementos.find((e) => e.id === selecionadoId) ?? null;
   const outrosMapas = aventura ? aventura.mapas.filter((item) => item.id !== mapa.id) : [];
+  const geradorSelecionado = geradoresMapa.find((gerador) => gerador.chave === tipoGerador) ?? geradoresMapa[0];
 
   const atualizarSelecionado = (alteracoes: Partial<ElementoMapa>) => {
     if (!selecionadoId) return;
@@ -562,18 +613,71 @@ export function EditorMapaPessoal({
         const naCelula = elementos.find((e) => e.column === coluna && e.row === linha);
         if (naCelula) {
           setElementos((atual) => atual.filter((e) => e.id !== naCelula.id));
-          if (selecionadoId === naCelula.id) setSelecionadoId(null);
+          const restantes = idsSelecionados.filter((id) => id !== naCelula.id);
+          setIdsSelecionados(restantes);
+          if (selecionadoId === naCelula.id) setSelecionadoId(restantes[0] ?? null);
         }
       }
     },
-    [modo, corChao, elementos, selecionadoId],
+    [modo, corChao, elementos, selecionadoId, idsSelecionados],
   );
 
   const selecionar = (id: string | null) => {
     setSelecionadoId(id);
+    setIdsSelecionados(id ? [id] : []);
     arrastoRef.current = null;
+    arrastoGrupoRef.current = null;
+    ultimoDeltaRef.current = null;
     ultimaPintadaRef.current = null;
   };
+
+  const selecionarVarios = (ids: string[]) => {
+    setIdsSelecionados(ids);
+    setSelecionadoId(ids[0] ?? null);
+    arrastoRef.current = null;
+    arrastoGrupoRef.current = null;
+    ultimoDeltaRef.current = null;
+    ultimaPintadaRef.current = null;
+  };
+
+  /** Começa a mover todos os elementos selecionados juntos. */
+  const iniciarArrastoGrupo = (inicio: Celula) => {
+    const originais = estadoRef.current.elementos
+      .filter((elemento) => idsSelecionados.includes(elemento.id))
+      .map((elemento) => ({ id: elemento.id, column: elemento.column, row: elemento.row }));
+    if (originais.length < 2) return false;
+    arrastoRef.current = null;
+    arrastoGrupoRef.current = { inicio, originais };
+    arrastoRegistradoRef.current = false;
+    ultimoDeltaRef.current = { coluna: 0, linha: 0 };
+    return true;
+  };
+
+  /** Conclui o retângulo de seleção, marcando os elementos que estão dentro dele. */
+  const finalizarAreaSelecao = useCallback(() => {
+    const area = areaSelecaoRef.current;
+    if (!area) return;
+    areaSelecaoRef.current = null;
+    setAreaSelecao(null);
+    const minCol = Math.min(area.inicio.coluna, area.fim.coluna);
+    const maxCol = Math.max(area.inicio.coluna, area.fim.coluna);
+    const minLinha = Math.min(area.inicio.linha, area.fim.linha);
+    const maxLinha = Math.max(area.inicio.linha, area.fim.linha);
+    const ids = estadoRef.current.elementos
+      .filter(
+        (elemento) =>
+          elemento.column >= minCol &&
+          elemento.column <= maxCol &&
+          elemento.row >= minLinha &&
+          elemento.row <= maxLinha,
+      )
+      .map((elemento) => elemento.id);
+    setIdsSelecionados(ids);
+    setSelecionadoId(ids[0] ?? null);
+    arrastoRef.current = null;
+    arrastoGrupoRef.current = null;
+    ultimoDeltaRef.current = null;
+  }, []);
 
   const preencherRetangulo = useCallback(
     (area: RetanguloChao) => {
@@ -603,15 +707,21 @@ export function EditorMapaPessoal({
               el.row > maxLinha,
           ),
         );
-        const selecionadoAtual = estadoRef.current.elementos.find((el) => el.id === selecionadoId);
-        if (
-          selecionadoAtual &&
-          selecionadoAtual.column >= minCol &&
-          selecionadoAtual.column <= maxCol &&
-          selecionadoAtual.row >= minLinha &&
-          selecionadoAtual.row <= maxLinha
-        ) {
-          setSelecionadoId(null);
+        const removidos = new Set(
+          estadoRef.current.elementos
+            .filter(
+              (el) =>
+                el.column >= minCol &&
+                el.column <= maxCol &&
+                el.row >= minLinha &&
+                el.row <= maxLinha,
+            )
+            .map((el) => el.id),
+        );
+        if (removidos.size > 0) {
+          const restantes = idsSelecionados.filter((id) => !removidos.has(id));
+          setIdsSelecionados(restantes);
+          if (selecionadoId && removidos.has(selecionadoId)) setSelecionadoId(restantes[0] ?? null);
         }
         return;
       }
@@ -626,7 +736,7 @@ export function EditorMapaPessoal({
         return novo;
       });
     },
-    [corChao, modo, selecionadoId],
+    [corChao, modo, selecionadoId, idsSelecionados],
   );
 
   // Se o botão for solto fora do quadro, conclui o retângulo mesmo assim.
@@ -640,6 +750,19 @@ export function EditorMapaPessoal({
     window.addEventListener('mouseup', finalizar);
     return () => window.removeEventListener('mouseup', finalizar);
   }, [preencherRetangulo]);
+
+  // Soltar fora do quadro também conclui a seleção por área e o arrasto do grupo.
+  useEffect(() => {
+    const finalizar = () => {
+      finalizarAreaSelecao();
+      if (!arrastoGrupoRef.current) return;
+      arrastoGrupoRef.current = null;
+      arrastoRegistradoRef.current = false;
+      ultimoDeltaRef.current = null;
+    };
+    window.addEventListener('mouseup', finalizar);
+    return () => window.removeEventListener('mouseup', finalizar);
+  }, [finalizarAreaSelecao]);
 
   const ajustarVisao = useCallback(() => {
     const container = containerRef.current;
@@ -669,6 +792,164 @@ export function EditorMapaPessoal({
     setPanY(rect.height / 2 - (linha + 0.5) * CELULA_BASE * zoom);
   }, [zoom]);
 
+  /** Enquadra uma área recém-gerada na tela. */
+  const enquadrarArea = useCallback(
+    (coluna: number, linha: number, largura: number, altura: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const larguraConteudo = Math.max(1, largura) * CELULA_BASE;
+      const alturaConteudo = Math.max(1, altura) * CELULA_BASE;
+      const zoomNovo = Math.min(
+        2,
+        Math.max(
+          ZOOM_MIN,
+          Math.min((rect.width - 48) / larguraConteudo, (rect.height - 48) / alturaConteudo),
+        ),
+      );
+      const centroColuna = (coluna + largura / 2) * CELULA_BASE;
+      const centroLinha = (linha + altura / 2) * CELULA_BASE;
+      setZoom(zoomNovo);
+      setPanX(rect.width / 2 - centroColuna * zoomNovo);
+      setPanY(rect.height / 2 - centroLinha * zoomNovo);
+    },
+    [],
+  );
+
+  const gerarMapa = () => {
+    const dimensoes = dimensoesGeracao(tamanhoGerador);
+    const vazio = Object.keys(chao).length === 0 && elementos.length === 0;
+    let base = { coluna: 0, linha: 0 };
+
+    if (!substituirGerado && !vazio) {
+      const candidatos = [
+        { coluna: extensao.maxCol + 4, linha: Math.max(0, extensao.minRow) },
+        { coluna: Math.max(0, extensao.minCol), linha: extensao.maxRow + 4 },
+        { coluna: extensao.minCol - 4 - dimensoes.largura, linha: Math.max(0, extensao.minRow) },
+      ];
+      const encontrado = candidatos.find(
+        (candidato) =>
+          candidato.coluna >= 0 &&
+          candidato.linha >= 0 &&
+          candidato.coluna + dimensoes.largura - 1 <= LIMITE_COORDENADA &&
+          candidato.linha + dimensoes.altura - 1 <= LIMITE_COORDENADA,
+      );
+      if (!encontrado) {
+        setMensagemGerador(
+          'Não há espaço livre ao lado do mapa atual. Ative "Substituir o mapa atual" ou use um tamanho menor.',
+        );
+        return;
+      }
+      base = encontrado;
+    }
+
+    const limiteElementos = substituirGerado ? 200 : Math.max(0, 200 - elementos.length);
+    if (limiteElementos < 8) {
+      setMensagemGerador(
+        'O mapa já está no limite de 200 elementos. Ative "Substituir o mapa atual" ou apague alguns elementos.',
+      );
+      return;
+    }
+
+    registrarHistorico();
+    const resultado = gerarMapaAleatorio({
+      tipo: tipoGerador,
+      tamanho: tamanhoGerador,
+      coluna: base.coluna,
+      linha: base.linha,
+      limiteElementos,
+    });
+
+    if (substituirGerado) {
+      setChao(resultado.chao);
+      setElementos(resultado.elementos);
+    } else {
+      setChao((atual) => ({ ...atual, ...resultado.chao }));
+      setElementos((atual) => [...atual, ...resultado.elementos]);
+    }
+    selecionar(null);
+    const rotulo = geradoresMapa.find((gerador) => gerador.chave === tipoGerador)?.rotulo ?? 'Mapa';
+    setMensagemGerador(
+      `${rotulo} gerado com ${resultado.elementos.length} elemento(s) e ${Object.keys(resultado.chao).length} célula(s) de chão. Revise e clique em "Salvar mapa".`,
+    );
+    enquadrarArea(base.coluna, base.linha, dimensoes.largura, dimensoes.altura);
+  };
+
+  const exportarArquivoMapa = () => {
+    try {
+      const conteudo = exportarMapaJson({ nome: mapa.name, chao, elementos });
+      const nomeArquivo = nomeArquivoMapa(mapa.name);
+      const blob = new Blob([conteudo], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = nomeArquivo;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMensagemArquivo({ texto: `Mapa exportado como ${nomeArquivo}.`, erro: false });
+    } catch {
+      setMensagemArquivo({ texto: 'Não foi possível exportar o mapa.', erro: true });
+    }
+  };
+
+  const importarArquivoMapa = async (evento: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = '';
+    if (!arquivo) return;
+    if (arquivo.size > 2 * 1024 * 1024) {
+      setMensagemArquivo({
+        texto: 'O arquivo é maior que 2 MB. Exporte um mapa menor para importar.',
+        erro: true,
+      });
+      return;
+    }
+    const temConteudo = elementos.length > 0 || Object.keys(chao).length > 0;
+    if (
+      temConteudo &&
+      !window.confirm('Importar este JSON substitui o chão e os elementos atuais. Deseja continuar?')
+    ) {
+      return;
+    }
+    try {
+      const texto = await arquivo.text();
+      const resultado = lerMapaJson(texto);
+      registrarHistorico();
+      setChao(resultado.chao);
+      setElementos(resultado.elementos);
+      selecionar(null);
+
+      const celulas = [
+        ...Object.keys(resultado.chao).map(lerChaveCelula),
+        ...resultado.elementos.map((elemento) => ({ coluna: elemento.column, linha: elemento.row })),
+      ];
+      if (celulas.length > 0) {
+        let minCol = Number.POSITIVE_INFINITY;
+        let maxCol = Number.NEGATIVE_INFINITY;
+        let minRow = Number.POSITIVE_INFINITY;
+        let maxRow = Number.NEGATIVE_INFINITY;
+        for (const celula of celulas) {
+          minCol = Math.min(minCol, celula.coluna);
+          maxCol = Math.max(maxCol, celula.coluna);
+          minRow = Math.min(minRow, celula.linha);
+          maxRow = Math.max(maxRow, celula.linha);
+        }
+        enquadrarArea(minCol, minRow, maxCol - minCol + 1, maxRow - minRow + 1);
+      }
+
+      setMensagemArquivo({
+        texto: `JSON importado: ${resultado.elementos.length} elemento(s) e ${Object.keys(resultado.chao).length} célula(s) de chão. Clique em "Salvar mapa" para gravar.`,
+        erro: false,
+      });
+    } catch (erro) {
+      setMensagemArquivo({
+        texto: erro instanceof Error ? erro.message : 'Não foi possível importar o JSON do mapa.',
+        erro: true,
+      });
+    }
+  };
+
   const duplicarSelecionado = useCallback(() => {
     if (!selecionadoId) return;
     const atual = estadoRef.current;
@@ -685,7 +966,17 @@ export function EditorMapaPessoal({
     };
     setElementos([...atual.elementos, copia]);
     setSelecionadoId(copia.id);
+    setIdsSelecionados([copia.id]);
   }, [selecionadoId, registrarHistorico]);
+
+  const excluirSelecionados = () => {
+    if (idsSelecionados.length === 0) return;
+    const alvos = new Set(idsSelecionados);
+    registrarHistorico();
+    setElementos((atual) => atual.filter((elemento) => !alvos.has(elemento.id)));
+    setSelecionadoId(null);
+    setIdsSelecionados([]);
+  };
 
   const colocarElemento = useCallback(
     (coluna: number, linha: number) => {
@@ -812,11 +1103,39 @@ export function EditorMapaPessoal({
       const ocupada = elementos.some((e) => e.column === celula.coluna && e.row === celula.linha);
       if (!ocupada) registrarHistorico();
       colocarElemento(celula.coluna, celula.linha);
+    } else if (modoEfetivo === 'selecionar-area') {
+      const clicado = elementos.find(
+        (e) => e.column === celula.coluna && e.row === celula.linha,
+      );
+      if (clicado && idsSelecionados.includes(clicado.id) && iniciarArrastoGrupo(celula)) {
+        return;
+      }
+      if (clicado) {
+        selecionar(clicado.id);
+        arrastoRef.current = {
+          id: clicado.id,
+          colunaInicial: clicado.column,
+          linhaInicial: clicado.row,
+        };
+        arrastoRegistradoRef.current = false;
+        return;
+      }
+      selecionarVarios([]);
+      const area = { inicio: celula, fim: celula };
+      areaSelecaoRef.current = area;
+      setAreaSelecao(area);
     } else {
       const clicado = elementos.find(
         (e) => e.column === celula.coluna && e.row === celula.linha,
       );
       if (clicado) {
+        if (
+          idsSelecionados.length > 1 &&
+          idsSelecionados.includes(clicado.id) &&
+          iniciarArrastoGrupo(celula)
+        ) {
+          return;
+        }
         selecionar(clicado.id);
         arrastoRef.current = {
           id: clicado.id,
@@ -834,6 +1153,65 @@ export function EditorMapaPessoal({
 
   const onMouseMove = (evento: React.MouseEvent) => {
     setMouseCelula(celulaDoMouse(evento.clientX, evento.clientY));
+
+    if (areaSelecaoRef.current && evento.buttons === 1) {
+      const celula = celulaDoMouse(evento.clientX, evento.clientY);
+      if (celula) {
+        const area = { inicio: areaSelecaoRef.current.inicio, fim: celula };
+        areaSelecaoRef.current = area;
+        setAreaSelecao(area);
+      }
+      return;
+    }
+
+    if (arrastoGrupoRef.current && evento.buttons === 1) {
+      const grupo = arrastoGrupoRef.current;
+      const celula = celulaDoMouse(evento.clientX, evento.clientY);
+      if (!celula) return;
+      const delta = {
+        coluna: celula.coluna - grupo.inicio.coluna,
+        linha: celula.linha - grupo.inicio.linha,
+      };
+      if (
+        ultimoDeltaRef.current?.coluna === delta.coluna &&
+        ultimoDeltaRef.current?.linha === delta.linha
+      ) {
+        return;
+      }
+      const ids = new Set(grupo.originais.map((item) => item.id));
+      const propostas = grupo.originais.map((item) => ({
+        id: item.id,
+        column: item.column + delta.coluna,
+        row: item.row + delta.linha,
+      }));
+      const ocupadas = new Set(
+        estadoRef.current.elementos
+          .filter((item) => !ids.has(item.id))
+          .map((item) => chaveCelula(item.column, item.row)),
+      );
+      const valido = propostas.every(
+        (proposta) =>
+          proposta.column >= 0 &&
+          proposta.row >= 0 &&
+          proposta.column <= LIMITE_COORDENADA &&
+          proposta.row <= LIMITE_COORDENADA &&
+          !ocupadas.has(chaveCelula(proposta.column, proposta.row)),
+      );
+      if (!valido) return;
+      if (!arrastoRegistradoRef.current) {
+        registrarHistorico();
+        arrastoRegistradoRef.current = true;
+      }
+      const destinos = new Map(propostas.map((proposta) => [proposta.id, proposta]));
+      setElementos((atual) =>
+        atual.map((item) => {
+          const destino = destinos.get(item.id);
+          return destino ? { ...item, column: destino.column, row: destino.row } : item;
+        }),
+      );
+      ultimoDeltaRef.current = delta;
+      return;
+    }
 
     if (retanguloRef.current && evento.buttons === 1) {
       const celula = celulaDoMouse(evento.clientX, evento.clientY);
@@ -874,12 +1252,15 @@ export function EditorMapaPessoal({
   };
 
   const onMouseUp = () => {
+    finalizarAreaSelecao();
     if (retanguloRef.current) {
       preencherRetangulo(retanguloRef.current);
       retanguloRef.current = null;
       setRetangulo(null);
     }
     arrastoRef.current = null;
+    arrastoGrupoRef.current = null;
+    ultimoDeltaRef.current = null;
     arrastoRegistradoRef.current = false;
     ultimaPintadaRef.current = null;
   };
@@ -915,13 +1296,134 @@ export function EditorMapaPessoal({
             ↷
           </button>
         </div>
+        <button
+          type="button"
+          className={`editor-geradores-toggle${painelGeradorAberto ? ' ativo' : ''}`}
+          onClick={() => setPainelGeradorAberto((valor) => !valor)}
+          aria-expanded={painelGeradorAberto}
+          aria-controls="editor-geradores"
+          title="Gerar uma vila, dungeon ou floresta"
+        >
+          🧭 Geradores
+        </button>
+        <button
+          type="button"
+          className="editor-geradores-toggle"
+          onClick={() => inputImportacaoRef.current?.click()}
+          title="Importar o mapa de um arquivo JSON"
+        >
+          📥 Importar JSON
+        </button>
+        <input
+          ref={inputImportacaoRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={importarArquivoMapa}
+          aria-label="Importar mapa em JSON"
+        />
+        <button
+          type="button"
+          className="editor-geradores-toggle"
+          onClick={exportarArquivoMapa}
+          title="Baixar o mapa atual como JSON"
+        >
+          📤 Exportar JSON
+        </button>
         <span className="editor-mapa-status">
           {sujo && <span className="editor-status-sujo">● não salvo</span>}
           <span>Zoom {Math.round(zoom * 100)}%</span>
           <span>{elementos.length} elemento(s)</span>
+          {idsSelecionados.length > 1 && <span>{idsSelecionados.length} selecionados</span>}
           <span>{Object.keys(chao).length} célula(s) de chão</span>
           {mouseCelula && <span>Célula {mouseCelula.coluna},{mouseCelula.linha}</span>}
         </span>
+
+        {mensagemArquivo && (
+          <p
+            className={`editor-arquivo-mensagem${mensagemArquivo.erro ? ' erro' : ''}`}
+            role="status"
+          >
+            {mensagemArquivo.texto}
+          </p>
+        )}
+
+      {painelGeradorAberto && (
+        <div className="editor-geradores" id="editor-geradores" role="region" aria-label="Geradores de mapas">
+          <div className="editor-geradores-cabecalho">
+            <div>
+              <strong>Geradores de mapas</strong>
+              <p className="editor-geradores-dica">
+                Cria um mapa novo ao lado do conteúdo atual. Escolha o tipo e o tamanho, gere quantas vezes quiser e ajuste no editor.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="editor-geradores-fechar"
+              onClick={() => setPainelGeradorAberto(false)}
+              aria-label="Fechar geradores"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="editor-geradores-cards">
+            {geradoresMapa.map((gerador) => {
+              const ativo = tipoGerador === gerador.chave;
+              return (
+                <button
+                  key={gerador.chave}
+                  type="button"
+                  className={`editor-gerador-card${ativo ? ' ativo' : ''}`}
+                  onClick={() => {
+                    setTipoGerador(gerador.chave);
+                    setMensagemGerador('');
+                  }}
+                  aria-pressed={ativo}
+                >
+                  <span className="editor-gerador-glifo" aria-hidden="true">{gerador.glifo}</span>
+                  <span className="editor-gerador-nome">{gerador.rotulo}</span>
+                  <span className="editor-gerador-descricao">{gerador.descricao}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="editor-geradores-controles">
+            <label className="editor-gerador-campo">
+              <span>Tamanho</span>
+              <select
+                value={tamanhoGerador}
+                onChange={(evento) => setTamanhoGerador(evento.target.value as TamanhoGeracao)}
+              >
+                {tamanhosGeracao.map((tamanho) => (
+                  <option key={tamanho.chave} value={tamanho.chave}>{tamanho.rotulo}</option>
+                ))}
+              </select>
+            </label>
+            <label className="editor-gerador-substituir">
+              <input
+                type="checkbox"
+                checked={substituirGerado}
+                onChange={(evento) => setSubstituirGerado(evento.target.checked)}
+              />
+              Substituir o mapa atual
+            </label>
+            <button type="button" className="editor-gerador-gerar" onClick={gerarMapa}>
+              ✨ Gerar {geradorSelecionado.rotulo.toLowerCase()}
+            </button>
+          </div>
+
+          {substituirGerado && (
+            <p className="editor-geradores-aviso">
+              O chão e os elementos atuais serão apagados. Dá para desfazer com Ctrl+Z antes de salvar.
+            </p>
+          )}
+          {mensagemGerador && (
+            <p className="editor-geradores-mensagem" role="status">{mensagemGerador}</p>
+          )}
+        </div>
+      )}
       </div>
 
       <div className="editor-mapa-barra" style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.6rem', alignItems: 'center' }}>
@@ -1138,6 +1640,7 @@ export function EditorMapaPessoal({
           {modo === 'borracha-chao' ? 'Arraste para apagar chão, sprites e títulos' : ''}
           {modo === 'retangulo-borracha' ? 'Arraste para apagar uma área de chão, sprites e títulos' : ''}
           {modo === 'selecao' ? 'Arraste um elemento para mover; setas também movem' : ''}
+          {modo === 'selecionar-area' ? 'Arraste para selecionar uma área; arraste um elemento selecionado para mover o grupo' : ''}
           {modo === 'colocar-sprite' ? 'Clique para colocar sprite' : ''}
           {modo === 'colocar-titulo' ? 'Clique para colocar título' : ''}
         </p>
@@ -1200,7 +1703,7 @@ export function EditorMapaPessoal({
             );
           })}
           {elementos.map((el) => {
-            const sel = el.id === selecionadoId;
+            const sel = idsSelecionados.includes(el.id);
             const ehTitulo = el.tipo === 'titulo';
             const fonte = el.fonte ?? 18;
             return (
@@ -1330,6 +1833,24 @@ export function EditorMapaPessoal({
             />
           )}
 
+          {areaSelecao && (
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: Math.min(areaSelecao.inicio.coluna, areaSelecao.fim.coluna) * CELULA_BASE,
+                top: Math.min(areaSelecao.inicio.linha, areaSelecao.fim.linha) * CELULA_BASE,
+                width: (Math.abs(areaSelecao.fim.coluna - areaSelecao.inicio.coluna) + 1) * CELULA_BASE,
+                height: (Math.abs(areaSelecao.fim.linha - areaSelecao.inicio.linha) + 1) * CELULA_BASE,
+                backgroundColor: 'rgb(96 165 250 / 0.16)',
+                border: '2px dashed #60a5fa',
+                boxSizing: 'border-box',
+                pointerEvents: 'none',
+                zIndex: 4,
+              }}
+            />
+          )}
+
           {(modo === 'pincel-chao' || modo === 'borracha-chao') && mouseCelula && (
             <div
               style={{
@@ -1357,7 +1878,74 @@ export function EditorMapaPessoal({
         </p>
       )}
 
-      {selecionado ? (
+      {idsSelecionados.length > 1 ? (
+        <aside className="editor-mapa-inspetor" aria-label="Seleção de elementos">
+          <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
+            🧩 {idsSelecionados.length} elementos selecionados
+          </h3>
+          <p className="texto-dnd" style={{ fontSize: '0.78rem', marginTop: 0 }}>
+            Arraste um dos elementos destacados para mover o grupo inteiro. As setas também movem
+            (Shift = 5 células) e Delete apaga todos.
+          </p>
+          <ul className="editor-selecao-lista">
+            {elementos
+              .filter((elemento) => idsSelecionados.includes(elemento.id))
+              .slice(0, 14)
+              .map((elemento) => (
+                <li key={elemento.id}>
+                  <span aria-hidden="true">
+                    {elemento.tipo === 'titulo'
+                      ? '🏷️'
+                      : elemento.spriteId
+                        ? '🖼️'
+                        : glifoDe(elemento.icon as IconeMapa | null)}
+                  </span>
+                  <span>{elemento.name}</span>
+                </li>
+              ))}
+            {idsSelecionados.length > 14 && (
+              <li>
+                <span aria-hidden="true">…</span>
+                <span>e mais {idsSelecionados.length - 14} elemento(s)</span>
+              </li>
+            )}
+          </ul>
+          <div style={{ marginTop: '0.7rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={excluirSelecionados}
+              style={{
+                flex: 1,
+                padding: '0.25rem 0.5rem',
+                fontSize: '0.8rem',
+                border: '1px solid #b91c1c',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                background: 'transparent',
+                color: '#fca5a5',
+              }}
+            >
+              Excluir seleção
+            </button>
+            <button
+              type="button"
+              onClick={() => selecionar(null)}
+              style={{
+                flex: 1,
+                padding: '0.25rem 0.5rem',
+                fontSize: '0.8rem',
+                border: '1px solid var(--dnd-borda)',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                background: 'transparent',
+                color: 'var(--dnd-texto)',
+              }}
+            >
+              Limpar seleção
+            </button>
+          </div>
+        </aside>
+      ) : selecionado ? (
         <aside className="editor-mapa-inspetor" aria-label="Editar elemento">
           <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
             {selecionado.tipo === 'titulo' ? '🏷️' : selecionado.spriteId ? '🖼️' : glifoDe(selecionado.icon as IconeMapa | null)} {selecionado.name}
@@ -1684,14 +2272,15 @@ export function EditorMapaPessoal({
           </p>
           <ul className="editor-mapa-dicas">
             <li><strong>Selecionar:</strong> clique num elemento para abrir os detalhes aqui.</li>
+            <li><strong>Selecionar área:</strong> arraste um retângulo para marcar vários elementos; arraste um deles para mover o grupo e Delete apaga todos.</li>
             <li><strong>Chão:</strong> pinte com o pincel ou arraste um retângulo para preencher a sala; a borracha apaga célula a célula e o retângulo de borracha apaga áreas inteiras.</li>
             <li><strong>Título:</strong> escreva o nome, escolha o tamanho e clique no mapa.</li>
             <li><strong>Sprites próprios:</strong> envie uma imagem e use como elemento.</li>
             <li><strong>Ctrl+clique:</strong> força selecionar/mover com qualquer ferramenta.</li>
-            <li><strong>Setas:</strong> movem o selecionado; Shift+seta anda 5 células.</li>
+            <li><strong>Setas:</strong> movem o(s) selecionado(s); Shift+seta anda 5 células.</li>
           </ul>
           <p className="editor-mapa-dica-atalho">
-            Delete remove · Ctrl+D duplica · Ctrl+Z/Y desfaz/refaz · Ctrl+S salva · Ctrl+roda dá zoom · ⛶ tela cheia · ⤢ ajusta à tela
+            Delete remove a seleção · Esc limpa a seleção · Ctrl+D duplica · Ctrl+Z/Y desfaz/refaz · Ctrl+S salva · Ctrl+roda dá zoom · ⛶ tela cheia · ⤢ ajusta à tela
           </p>
           {elementos.length > 0 && (
             <div className="editor-mapa-lista">
