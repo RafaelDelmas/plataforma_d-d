@@ -19,6 +19,7 @@ export function PainelVida({ sessaoId, sessaoNome, usuarioId, vida, condicoes }:
   const socket = useSocketMesa();
   const [atual, setAtual] = useState(vida);
   const [lista, setLista] = useState(condicoes);
+  const [ajuste, setAjuste] = useState('5');
 
   const [estadoVida, enviarVida, vidaPendente] = useActionState(atualizarVida, estadoInicial);
 
@@ -59,6 +60,8 @@ export function PainelVida({ sessaoId, sessaoNome, usuarioId, vida, condicoes }:
   }, [socket, sessaoId, usuarioId]);
 
   const semFolha = atual.maximum <= 0;
+  const numeroAjuste = Number.parseInt(ajuste, 10);
+  const valorPersonalizado = Number.isFinite(numeroAjuste) && numeroAjuste > 0 ? Math.min(999, numeroAjuste) : 0;
 
   return (
     <section className="painel-dnd" aria-labelledby="titulo-vida">
@@ -116,6 +119,44 @@ export function PainelVida({ sessaoId, sessaoNome, usuarioId, vida, condicoes }:
               />
               <button type="submit" disabled={vidaPendente}>Definir</button>
             </form>
+
+            <div className="vida-personalizada">
+              <label className="vida-personalizada-campo" htmlFor="ajuste-vida-minha-ficha">
+                <span>Valor personalizado</span>
+                <input
+                  id="ajuste-vida-minha-ficha"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={ajuste}
+                  onChange={(evento) => setAjuste(evento.target.value)}
+                />
+              </label>
+              <form action={enviarVida}>
+                <input type="hidden" name="usuarioId" value={usuarioId} />
+                <input type="hidden" name="sessaoId" value={sessaoId} />
+                <input
+                  type="hidden"
+                  name="valor"
+                  value={Math.max(0, atual.current - valorPersonalizado)}
+                />
+                <button type="submit" disabled={vidaPendente || valorPersonalizado === 0}>
+                  − Remover
+                </button>
+              </form>
+              <form action={enviarVida}>
+                <input type="hidden" name="usuarioId" value={usuarioId} />
+                <input type="hidden" name="sessaoId" value={sessaoId} />
+                <input
+                  type="hidden"
+                  name="valor"
+                  value={Math.min(atual.maximum, atual.current + valorPersonalizado)}
+                />
+                <button type="submit" disabled={vidaPendente || valorPersonalizado === 0}>
+                  + Adicionar
+                </button>
+              </form>
+            </div>
           </>
         )}
       </div>

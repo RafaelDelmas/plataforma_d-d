@@ -1538,54 +1538,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .modo-rolagem input { accent-color: var(--dnd-ouro); }
 
-/* ---------- Chat da mesa ---------- */
-.caixa-chat {
-  display: grid;
-  gap: .35rem;
-  max-height: 16rem;
-  overflow-y: auto;
-  margin-top: .5rem;
-  padding: .6rem;
-  border: 1px solid var(--dnd-borda);
-  border-radius: 10px;
-  background: rgb(15 13 21 / .55);
-}
-.caixa-chat > .sem-condicao { grid-column: 1 / -1; }
-.mensagem {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  column-gap: .55rem;
-  row-gap: .1rem;
-  margin: 0;
-  padding: .35rem .55rem;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: .9rem;
-}
-.mensagem strong { font-size: .82rem; color: var(--dnd-ouro-claro); }
-.mensagem time { font-size: .72rem; color: var(--dnd-texto-suave); }
-.mensagem span { grid-column: 1 / -1; overflow-wrap: anywhere; }
-.mensagem.minha {
-  border-color: rgb(139 108 240 / .35);
-  background: rgb(139 108 240 / .12);
-}
-.formulario-chat {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  align-items: center;
-  margin-top: .7rem;
-}
-.formulario-chat label { font-size: .85rem; color: var(--dnd-texto-suave); }
-.formulario-chat input:not([type='hidden']) {
-  flex: 1 1 12rem;
-  min-width: 0;
-  min-height: 2rem;
-  padding: .25rem .6rem;
-}
-
 /* ---------- Mapa de combate da sessão ---------- */
 .combate-controles {
   display: flex;
@@ -3061,7 +3013,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   }
   .atalhos-sessao-mobile a:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro-claro); }
   .area-dnd [id] { scroll-margin-top: 8rem; }
-  .formulario-chat { padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
 
 /* ---------- Editor/gerador de mapas ampliado ---------- */
@@ -3667,8 +3618,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
     grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 1fr);
     grid-template-areas:
       'mesa iniciativa'
-      'combate rolagens'
-      'chat chat';
+      'combate rolagens';
     gap: 1.25rem;
     align-items: start;
   }
@@ -3676,9 +3626,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .mesa-ao-vivo.em-andamento .area-iniciativa { grid-area: iniciativa; }
   .mesa-ao-vivo.em-andamento .area-combate { grid-area: combate; }
   .mesa-ao-vivo.em-andamento .area-rolagens { grid-area: rolagens; }
-  .mesa-ao-vivo.em-andamento .area-chat { grid-area: chat; }
   .mesa-ao-vivo.em-andamento .painel-dnd { margin-bottom: 0; }
-  .mesa-ao-vivo.em-andamento .area-chat .painel-dnd { height: auto; }
 }
 
 /* ---------- Mural de imagens e projetor da sessão ---------- */
@@ -3951,6 +3899,45 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .projecao-overlay { padding: .5rem; }
   .projecao-quadro { border-radius: 14px; }
 }
+
+.barra-vida-bloco { display: grid; gap: .2rem; }
+.barra-vida-rotulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+  color: var(--dnd-texto-suave);
+  font-size: .72rem;
+  letter-spacing: .02em;
+}
+.barra-vida-rotulo span:first-child { text-transform: uppercase; letter-spacing: .08em; }
+.vida-personalizada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .45rem;
+  margin-top: .15rem;
+}
+.vida-personalizada-campo { display: grid; gap: .15rem; font-size: .72rem; color: var(--dnd-texto-suave); }
+.vida-personalizada-campo input[type='number'] {
+  width: 5.5rem;
+  min-height: 2rem;
+  padding: .25rem .5rem;
+}
+.vida-personalizada form { display: flex; }
+.vida-personalizada button {
+  min-height: 2rem;
+  padding: .3rem .65rem;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dnd-texto);
+  font-size: .78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.vida-personalizada button:hover:not(:disabled) { border-color: var(--dnd-ouro); color: var(--dnd-ouro-claro); }
+.vida-personalizada button:disabled { opacity: .5; cursor: default; }
 
 .barra-vida {
   position: relative;

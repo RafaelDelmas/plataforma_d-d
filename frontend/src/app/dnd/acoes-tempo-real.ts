@@ -322,32 +322,6 @@ export async function limparXp(_estado: EstadoMesa, formulario: FormData): Promi
   return { situacao: 'sucesso', mensagem: 'XP zerado.' };
 }
 
-export async function enviarMensagem(_estado: EstadoMesa, formulario: FormData): Promise<EstadoMesa> {
-  const token = await obterTokenSessao();
-  if (!token) redirect('/login');
-
-  const sessaoId = lerTexto(formulario, 'sessaoId');
-  const text = lerTexto(formulario, 'text').trim();
-  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
-  if (!text || text.length > 500) return { situacao: 'erro', mensagem: 'Mensagem inválida (1 a 500 caracteres).' };
-
-  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  }, token).catch(() => null);
-  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível enviar a mensagem.' };
-
-  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para enviar mensagens.');
-  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
-  if (!resposta.ok) {
-    return { situacao: 'erro', mensagem: await mensagemDaResposta(resposta, 'Não foi possível enviar a mensagem.') };
-  }
-
-  revalidar(formulario);
-  return { situacao: 'sucesso', mensagem: '' };
-}
-
 function normalizarTokens(bruto: unknown): { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] | null {
   if (!Array.isArray(bruto) || bruto.length > 100) return null;
   const tokens: { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] = [];

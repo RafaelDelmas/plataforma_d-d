@@ -52,6 +52,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
   const socket = useSocketMesa();
   const [linhas, setLinhas] = useState(board);
   const [textos, setTextos] = useState<Record<string, string>>({});
+  const [ajustes, setAjustes] = useState<Record<string, string>>({});
   const [totais, setTotais] = useState<MapaXp>(xp ?? {});
 
   const [estadoVida, enviarVida, vidaPendente] = useActionState(atualizarVida, estadoInicial);
@@ -127,6 +128,9 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
         const podeVida = isOwner || linha.userId === usuarioId;
         const podeCondicionar = isOwner;
         const percentual = semFolha ? 0 : Math.min(100, Math.max(0, Math.round((linha.current / linha.maximum) * 100)));
+        const ajusteBruto = ajustes[linha.userId] ?? '5';
+        const ajuste = Number.parseInt(ajusteBruto, 10);
+        const valorPersonalizado = Number.isFinite(ajuste) && ajuste > 0 ? Math.min(999, ajuste) : 0;
 
         return (
           <div key={linha.userId} className="linha-mesa">
@@ -182,12 +186,61 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
             )}
 
             {!semFolha && (
-              <div
-                className={`barra-vida ${faixaVida(percentual)}`}
-                role="img"
-                aria-label={`Vida de ${linha.name}: ${percentual}%`}
-              >
-                <span style={{ width: `${percentual}%` }} />
+              <div className="barra-vida-bloco">
+                <div className="barra-vida-rotulo">
+                  <span>Barra de vida</span>
+                  <span>{percentual}%</span>
+                </div>
+                <div
+                  className={`barra-vida ${faixaVida(percentual)}`}
+                  role="img"
+                  aria-label={`Barra de vida de ${linha.name}: ${linha.current} de ${linha.maximum} (${percentual}%)`}
+                >
+                  <span style={{ width: `${percentual}%` }} />
+                </div>
+              </div>
+            )}
+
+            {podeVida && !semFolha && (
+              <div className="vida-personalizada">
+                <label className="vida-personalizada-campo" htmlFor={`ajuste-vida-${linha.userId}`}>
+                  <span>Valor personalizado</span>
+                  <input
+                    id={`ajuste-vida-${linha.userId}`}
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={ajusteBruto}
+                    onChange={(evento) => {
+                      const valor = evento.target.value;
+                      setAjustes((atual) => ({ ...atual, [linha.userId]: valor }));
+                    }}
+                  />
+                </label>
+                <form action={enviarVida}>
+                  <input type="hidden" name="usuarioId" value={linha.userId} />
+                  <input type="hidden" name="sessaoId" value={sessaoId} />
+                  <input
+                    type="hidden"
+                    name="valor"
+                    value={Math.max(0, linha.current - valorPersonalizado)}
+                  />
+                  <button type="submit" disabled={vidaPendente || valorPersonalizado === 0}>
+                    − Remover
+                  </button>
+                </form>
+                <form action={enviarVida}>
+                  <input type="hidden" name="usuarioId" value={linha.userId} />
+                  <input type="hidden" name="sessaoId" value={sessaoId} />
+                  <input
+                    type="hidden"
+                    name="valor"
+                    value={Math.min(linha.maximum, linha.current + valorPersonalizado)}
+                  />
+                  <button type="submit" disabled={vidaPendente || valorPersonalizado === 0}>
+                    + Adicionar
+                  </button>
+                </form>
               </div>
             )}
 

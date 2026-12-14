@@ -4,8 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { encerrarSessao, iniciarSessao, vincularAventura } from '../../acoes-sessoes';
-import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type IniciativaMesa, type LinhaMesa, type MapaCombate, type MapaXp, type Mensagem, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
-import { ChatMesa } from '../../chat-mesa';
+import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type IniciativaMesa, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
 import { FormularioConvite } from '../../formulario-convite';
 import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
 import { GaleriaSessao } from '../../galeria-sessao';
@@ -42,7 +41,6 @@ type DetalheSessao = {
   notes: string | null;
   xp: MapaXp | null;
   rolls: Rolagem[];
-  messages: Mensagem[];
   combatMap: MapaCombate | null;
   timer: CronometroSessao | null;
   images: ImagemSessao[];
@@ -179,7 +177,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
         {(sessao.status === 'active' || sessao.initiative) && <a href="#iniciativa">Iniciativa</a>}
         {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
         {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}
-        <a href="#chat">Chat</a>
       </nav>
 
       <div className="sessao-grade">
@@ -271,19 +268,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
             />
           </div>
         )}
-
-        {sessao.status !== 'scheduled' && (
-          <div className="area-chat" id="chat">
-            <ChatMesa sessaoId={sessao.id} usuarioId={usuario.id} mensagens={sessao.messages} />
-          </div>
-        )}
       </div>
-
-      {sessao.status === 'scheduled' && (
-        <div id="chat">
-          <ChatMesa sessaoId={sessao.id} usuarioId={usuario.id} mensagens={sessao.messages} />
-        </div>
-      )}
 
       {sessao.isOwner && (sessao.status === 'scheduled' || sessao.status === 'active') && (
         <section className="painel-dnd" aria-labelledby="titulo-gerenciar">
