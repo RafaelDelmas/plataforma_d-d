@@ -11,7 +11,8 @@ import { gerarHashSenha, verificarSenha } from './senha.js';
 
 const emissor = 'next-nest-boilerplate';
 const destinatario = 'boilerplate-api';
-const validadeSegundos = 60 * 60;
+/** Sessão (JWT + registro em `sessions` + cookie) válida por 15 dias. */
+const validadeSegundos = 15 * 24 * 60 * 60;
 const camposPublicosUsuario = {
   id: usuarios.id,
   name: usuarios.nome,
