@@ -49,12 +49,24 @@ export default async function PaginaMapaPessoal({
 
   const mapa = await respostaMapa.json() as MapaPessoal;
   const pastas: PastaMapa[] = respostaPastas?.ok ? await respostaPastas.json() : [];
+  const pastaDoMapa = pastas.find((pasta) => pasta.id === mapa.folderId) ?? null;
 
   return (
     <main className="pagina-dnd pagina-editor-mapa">
       <nav className="migalhas-dnd" aria-label="Você está aqui">
         <Link href="/dnd/mapas">Mapas</Link>
         <span aria-hidden="true">/</span>
+        {pastaDoMapa ? (
+          <>
+            <Link href={`/dnd/mapas?pasta=${pastaDoMapa.id}`}>{pastaDoMapa.name}</Link>
+            <span aria-hidden="true">/</span>
+          </>
+        ) : (
+          <>
+            <Link href="/dnd/mapas?pasta=sem-pasta">Sem pasta</Link>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
         <span aria-current="page">{mapa.name}</span>
       </nav>
 

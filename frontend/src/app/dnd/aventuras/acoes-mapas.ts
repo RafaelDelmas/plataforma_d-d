@@ -46,8 +46,9 @@ export async function criarPastaMapaAventura(formulario: FormData) {
     comErro(raiz(aventuraId), await mensagemDaResposta(resposta, 'Não foi possível criar a pasta.'));
   }
 
+  const pasta = await resposta.json().catch(() => null) as { id?: string } | null;
   revalidatePath(raiz(aventuraId));
-  redirect(raiz(aventuraId));
+  redirect(pasta?.id ? `${raiz(aventuraId)}?pasta=${pasta.id}` : raiz(aventuraId));
 }
 
 export async function renomearPastaMapaAventura(formulario: FormData) {
@@ -75,8 +76,9 @@ export async function renomearPastaMapaAventura(formulario: FormData) {
     comErro(raiz(aventuraId), await mensagemDaResposta(resposta, 'Não foi possível renomear a pasta.'));
   }
 
+  const retorno = lerTexto(formulario, 'retorno');
   revalidatePath(raiz(aventuraId));
-  redirect(raiz(aventuraId));
+  redirect(retorno.startsWith('/dnd/aventuras/') ? retorno : raiz(aventuraId));
 }
 
 export async function excluirPastaMapaAventura(formulario: FormData) {

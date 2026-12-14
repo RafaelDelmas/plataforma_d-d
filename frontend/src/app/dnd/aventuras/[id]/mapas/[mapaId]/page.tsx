@@ -83,6 +83,7 @@ export default async function PaginaMapaAventura({
 
   const mapa = await respostaMapa.json() as MapaAventura;
   const pastas: PastaMapaAventura[] = respostaPastas?.ok ? await respostaPastas.json() : [];
+  const pastaDoMapa = pastas.find((pasta) => pasta.id === mapa.folderId) ?? null;
   const mapas: ResumoMapaAventura[] = respostaMapas?.ok ? await respostaMapas.json() : [];
   const entidades: EntidadeAventura[] = respostaEntidades?.ok ? await respostaEntidades.json() : [];
   const itens = respostaItens?.ok ? await respostaItens.json() as ItemCatalogoAventura[] : [];
@@ -99,6 +100,19 @@ export default async function PaginaMapaAventura({
         <span aria-hidden="true">/</span>
         <Link href={`/dnd/aventuras/${aventura.id}/mapas`}>Mapas</Link>
         <span aria-hidden="true">/</span>
+        {pastaDoMapa ? (
+          <>
+            <Link href={`/dnd/aventuras/${aventura.id}/mapas?pasta=${pastaDoMapa.id}`}>
+              {pastaDoMapa.name}
+            </Link>
+            <span aria-hidden="true">/</span>
+          </>
+        ) : (
+          <>
+            <Link href={`/dnd/aventuras/${aventura.id}/mapas?pasta=sem-pasta`}>Sem pasta</Link>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
         <span aria-current="page">{mapa.name}</span>
       </nav>
 

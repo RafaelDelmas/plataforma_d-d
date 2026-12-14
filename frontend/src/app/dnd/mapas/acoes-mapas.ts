@@ -38,8 +38,9 @@ export async function criarPastaMapa(formulario: FormData) {
   if (resposta?.status === 401) redirect('/login');
   if (!resposta?.ok) comErro('/dnd/mapas', await mensagemDaResposta(resposta, 'Não foi possível criar a pasta.'));
 
+  const pasta = await resposta.json().catch(() => null) as { id?: string } | null;
   revalidatePath('/dnd/mapas');
-  redirect('/dnd/mapas');
+  redirect(pasta?.id ? `/dnd/mapas?pasta=${pasta.id}` : '/dnd/mapas');
 }
 
 export async function renomearPastaMapa(formulario: FormData) {
@@ -59,8 +60,9 @@ export async function renomearPastaMapa(formulario: FormData) {
   if (resposta?.status === 401) redirect('/login');
   if (!resposta?.ok) comErro('/dnd/mapas', await mensagemDaResposta(resposta, 'Não foi possível renomear a pasta.'));
 
+  const retorno = lerTexto(formulario, 'retorno');
   revalidatePath('/dnd/mapas');
-  redirect('/dnd/mapas');
+  redirect(retorno.startsWith('/dnd/mapas') ? retorno : '/dnd/mapas');
 }
 
 export async function excluirPastaMapa(formulario: FormData) {
