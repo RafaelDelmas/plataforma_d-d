@@ -157,7 +157,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       rotulo: 'Suas anotações',
       icone: '📔',
       resumo: resumoAnotacoes,
-      abertaPorPadrao: true,
       conteudo: (
         <div id="anotacoes" className="destaque-notas">
           <p className="texto-dnd">
@@ -187,7 +186,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       resumo: sessao.status === 'scheduled'
         ? 'Iniciar a sessão e vincular a aventura'
         : 'Encerrar a sessão e ajustar a aventura',
-      abertaPorPadrao: sessao.status === 'scheduled',
       conteudo: (
         <div id="gerenciar">
           <p className="texto-dnd">
@@ -247,7 +245,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       rotulo: 'Mesa ao vivo',
       icone: '❤️',
       resumo: `${sessao.board.length} personagens · vida e condições`,
-      abertaPorPadrao: true,
       conteudo: (
         <div id="mesa">
           <p className="texto-dnd">
@@ -272,7 +269,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       resumo: sessao.rolls.length > 0
         ? `${sessao.rolls.length} rolagens recentes`
         : 'Role dados para a mesa inteira',
-      abertaPorPadrao: true,
       conteudo: (
         <div id="rolagens">
           <PainelRolagens sessaoId={sessao.id} rolagens={sessao.rolls} />
@@ -339,7 +335,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       rotulo: sessao.status === 'finished' ? 'Resumo da sessão' : 'Cronômetro',
       icone: '⏱️',
       resumo: rotuloCronometro,
-      abertaPorPadrao: sessao.status === 'finished' || Boolean(sessao.timer?.runningSince),
       conteudo: (
         <PainelCronometro
           sessaoId={sessao.id}
@@ -357,7 +352,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       rotulo: 'Jogadores',
       icone: '👥',
       resumo: `${totalParticipantes} na mesa`,
-      abertaPorPadrao: true,
       conteudo: (
         <div className="lista-fichas">
           <div className="linha-ficha">
@@ -389,7 +383,6 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       resumo: sessao.pendingInvites.length > 0
         ? `${sessao.pendingInvites.length} ${sessao.pendingInvites.length === 1 ? 'convite pendente' : 'convites pendentes'}`
         : 'Convide participantes para a mesa',
-      abertaPorPadrao: sessao.pendingInvites.length > 0,
       conteudo: (
         <div>
           {diretorio.length > 0 ? (

@@ -163,7 +163,7 @@ export function FormularioFicha({
     situacao: 'inicial',
     mensagem: '',
   });
-  const [secoesAbertas, setSecoesAbertas] = useState<string[]>(['identidade']);
+  const [secoesAbertas, setSecoesAbertas] = useState<string[]>([]);
 
   const proficiencia = bonusProficiencia(ficha.level);
   const defesasTotais = calcularDefesas(ficha);
@@ -173,15 +173,12 @@ export function FormularioFicha({
   const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
   const periciasPontuadas = listaPericias.filter((pericia) => valorPericia(ficha, pericia.chave) !== 0).length;
   const todasSecoesAbertas = SECOES_EDICAO.every((id) => secoesAbertas.includes(id));
+  const algumaSecaoAberta = secoesAbertas.length > 0;
 
   function alternarSecao(id: string) {
     setSecoesAbertas((atuais) => (
       atuais.includes(id) ? atuais.filter((outra) => outra !== id) : [...atuais, id]
     ));
-  }
-
-  function alternarTodasSecoes() {
-    setSecoesAbertas(todasSecoesAbertas ? [] : [...SECOES_EDICAO]);
   }
 
   function atualizar(parcial: Partial<ConteudoFicha>) {
@@ -353,8 +350,21 @@ export function FormularioFicha({
       <input type="hidden" name="conteudo" value={JSON.stringify(conteudoParaSalvar)} />
 
       <div className="sanfonas-controle">
-        <button type="button" className="sanfonas-alternar" onClick={alternarTodasSecoes}>
-          {todasSecoesAbertas ? 'Recolher tudo' : 'Abrir tudo'}
+        <button
+          type="button"
+          className="sanfonas-alternar"
+          onClick={() => setSecoesAbertas([...SECOES_EDICAO])}
+          disabled={todasSecoesAbertas}
+        >
+          Abrir tudo
+        </button>
+        <button
+          type="button"
+          className="sanfonas-alternar"
+          onClick={() => setSecoesAbertas([])}
+          disabled={!algumaSecaoAberta}
+        >
+          Fechar tudo
         </button>
       </div>
 

@@ -898,7 +898,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   margin-top: 1rem;
   scroll-margin-top: 8.5rem;
 }
-.sanfonas-controle { display: flex; justify-content: flex-end; }
+.sanfonas-controle { display: flex; justify-content: flex-end; gap: .9rem; }
 .sanfonas-alternar {
   min-height: 0;
   padding: .2rem .15rem;
@@ -914,6 +914,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   cursor: pointer;
 }
 .sanfonas-alternar:hover { color: var(--dnd-ouro); }
+.sanfonas-alternar:disabled {
+  opacity: .4;
+  text-decoration: none;
+  cursor: default;
+}
 
 .sanfona-ficha {
   overflow: hidden;
@@ -2472,24 +2477,130 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .excluir-pasta-texto { display: flex; justify-content: flex-end; margin: 0; }
 .lista-arquivos-texto { display: grid; gap: .65rem; }
-.arquivo-texto-linha { display: grid; gap: .35rem; }
-.arquivo-texto-linha .cartao-texto-aventura { gap: .75rem; padding: .7rem .85rem; }
+.arquivo-texto-linha { display: flex; align-items: stretch; gap: .4rem; }
+.arquivo-texto-linha .cartao-texto-aventura { flex: 1; min-width: 0; gap: .75rem; padding: .7rem .85rem; }
 .arquivo-texto-linha .cartao-texto-aventura .icone-txt {
   width: 2.4rem;
   height: 2.4rem;
   border-radius: 9px;
 }
 .arquivo-texto-linha .cartao-texto-aventura .icone-txt svg { width: 1.2rem; height: 1.2rem; }
-.mover-arquivo-texto {
+.menu-arquivo-botao {
+  flex-shrink: 0;
+  width: 2.35rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 12px;
+  background: rgb(255 255 255 / .035);
+  color: var(--dnd-texto-suave);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.menu-arquivo-botao:hover {
+  border-color: var(--dnd-ouro);
+  background: rgb(232 185 85 / .1);
+  color: var(--dnd-ouro-claro);
+}
+.menu-arquivo-botao[aria-expanded='true'] {
+  border-color: var(--dnd-ouro);
+  color: var(--dnd-ouro-claro);
+}
+
+/* Modal de opções do arquivo de texto */
+.modal-arquivo-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(8 6 12 / .72);
+  backdrop-filter: blur(2px);
+}
+.modal-arquivo {
+  width: min(100%, 30rem);
+  max-height: min(88dvh, 42rem);
+  overflow-y: auto;
+  display: grid;
+  gap: .9rem;
+  padding: 1.1rem 1.15rem 1.2rem;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--dnd-superficie), rgb(20 17 28 / .98));
+  box-shadow: 0 30px 70px -30px rgb(0 0 0 / .9);
+}
+.modal-arquivo-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.modal-arquivo-topo h2 {
+  margin: .2rem 0 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.modal-arquivo-fechar {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dnd-texto-suave);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.modal-arquivo-fechar:hover { color: var(--dnd-texto); border-color: var(--dnd-borda-forte); }
+.modal-arquivo-form { display: grid; gap: .9rem; }
+.modal-arquivo-pastas {
+  display: grid;
+  gap: .35rem;
+  margin: 0;
+  padding: .7rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 12px;
+}
+.modal-arquivo-pastas legend {
+  padding: 0 .35rem;
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.modal-arquivo-pastas label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .45rem .6rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--dnd-texto);
+  font-size: .9rem;
+  cursor: pointer;
+}
+.modal-arquivo-pastas label:hover { background: rgb(255 255 255 / .04); }
+.modal-arquivo-pastas label.atual {
+  border-color: rgb(232 185 85 / .4);
+  background: rgb(232 185 85 / .1);
+  color: var(--dnd-ouro-claro);
+}
+.modal-arquivo-pastas input { accent-color: var(--dnd-ouro); }
+.modal-arquivo-acoes {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: .4rem;
-  padding: 0 .1rem .1rem;
+  gap: .5rem;
+  align-items: center;
 }
-.mover-arquivo-texto .campo { flex: 1 1 8rem; }
-.mover-arquivo-texto select { min-height: 2rem; padding: .2rem .45rem; }
-.mover-arquivo-texto button { min-height: 2rem; padding: .25rem .6rem; }
+@media (max-width: 34rem) {
+  .modal-arquivo { padding: 1rem; }
+  .modal-arquivo-acoes { display: grid; }
+  .modal-arquivo-acoes > * { width: 100%; text-align: center; }
+}
 
 /* Cards de mapa maiores */
 .grade-mapas-aventura {

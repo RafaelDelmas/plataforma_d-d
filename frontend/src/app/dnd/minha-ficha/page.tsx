@@ -271,7 +271,6 @@ export default async function PaginaMinhaFicha() {
             rotulo: 'Atributos, testes e defesas',
             icone: '📜',
             resumo: `Nível ${ficha.level} · CA ${defesasTotais.ac}`,
-            abertaPorPadrao: true,
             conteudo: (
               <div className="ficha-grade">
                 <div className="coluna-ficha">

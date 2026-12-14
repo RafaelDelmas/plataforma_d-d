@@ -9,7 +9,6 @@ export type SecaoSanfona = {
   /** Resumo curto exibido sempre, com a sanfona fechada. */
   resumo?: string;
   conteudo: ReactNode;
-  abertaPorPadrao?: boolean;
 };
 
 type Props = {
@@ -22,32 +21,13 @@ type Props = {
  * e rolam até o conteúdo; a impressão libera todas as seções.
  */
 export function Sanfonas({ secoes }: Props) {
-  const [abertas, setAbertas] = useState<string[]>(
-    () => secoes.filter((secao) => secao.abertaPorPadrao).map((secao) => secao.id),
-  );
+  const [abertas, setAbertas] = useState<string[]>([]);
   const container = useRef<HTMLDivElement>(null);
   const secoesAtuais = useRef(secoes);
-  const idsAnteriores = useRef(secoes.map((secao) => secao.id).join('|'));
 
   useEffect(() => {
     secoesAtuais.current = secoes;
   }, [secoes]);
-
-  // Quando as seções mudam (ex.: sessão iniciada), abre as novas que pedem destaque
-  // sem reabrir o que o usuário fechou nas atualizações seguintes.
-  const idsAtuais = secoes.map((secao) => secao.id).join('|');
-  useEffect(() => {
-    if (idsAnteriores.current === idsAtuais) return;
-    idsAnteriores.current = idsAtuais;
-    setAbertas((anteriores) => {
-      const existentes = new Set(secoes.map((secao) => secao.id));
-      const manter = anteriores.filter((id) => existentes.has(id));
-      const novas = secoes
-        .filter((secao) => secao.abertaPorPadrao && !anteriores.includes(secao.id))
-        .map((secao) => secao.id);
-      return [...manter, ...novas];
-    });
-  }, [idsAtuais, secoes]);
 
   useEffect(() => {
     function aplicarHash() {
@@ -77,7 +57,8 @@ export function Sanfonas({ secoes }: Props) {
     };
   }, []);
 
-  const todasAbertas = secoes.every((secao) => abertas.includes(secao.id));
+  const todasAbertas = secoes.length > 0 && secoes.every((secao) => abertas.includes(secao.id));
+  const algumaAberta = secoes.some((secao) => abertas.includes(secao.id));
 
   function alternar(id: string) {
     setAbertas((atuais) => (
@@ -92,9 +73,18 @@ export function Sanfonas({ secoes }: Props) {
           <button
             type="button"
             className="sanfonas-alternar"
-            onClick={() => setAbertas(todasAbertas ? [] : secoes.map((secao) => secao.id))}
+            onClick={() => setAbertas(secoes.map((secao) => secao.id))}
+            disabled={todasAbertas}
           >
-            {todasAbertas ? 'Recolher tudo' : 'Abrir tudo'}
+            Abrir tudo
+          </button>
+          <button
+            type="button"
+            className="sanfonas-alternar"
+            onClick={() => setAbertas([])}
+            disabled={!algumaAberta}
+          >
+            Fechar tudo
           </button>
         </div>
       )}

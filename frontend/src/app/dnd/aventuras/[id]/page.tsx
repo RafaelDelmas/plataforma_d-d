@@ -13,10 +13,10 @@ import {
   excluirAventura,
   excluirItem,
   excluirPastaTexto,
-  moverItemTexto,
   renomearAventura,
   renomearPastaTexto,
 } from '../acoes-aventuras';
+import { MenuArquivoTexto } from '../menu-arquivo-texto';
 import { BotaoConfirmar } from './botao-confirmar';
 
 export const metadata: Metadata = { title: 'Aventura | D&D' };
@@ -64,20 +64,13 @@ function ListaArquivosTexto({
             </div>
             <span className="seta-cartao" aria-hidden="true">↗</span>
           </Link>
-          <form action={moverItemTexto} className="mover-arquivo-texto">
-            <input type="hidden" name="aventuraId" value={aventuraId} />
-            <input type="hidden" name="itemId" value={item.id} />
-            <label className="campo">
-              <span>Mover para</span>
-              <select name="folderId" defaultValue={item.folderId ?? ''}>
-                <option value="">Sem pasta</option>
-                {pastas.map((pasta) => (
-                  <option key={pasta.id} value={pasta.id}>{pasta.name}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="botao-dnd-secundario">Mover</button>
-          </form>
+          <MenuArquivoTexto
+            aventuraId={aventuraId}
+            itemId={item.id}
+            titulo={item.title}
+            folderId={item.folderId}
+            pastas={pastas}
+          />
         </div>
       ))}
     </div>
@@ -128,7 +121,6 @@ export default async function PaginaAventura({
       rotulo: pasta.name,
       icone: '📁',
       resumo: `${itensDaPasta.length} ${itensDaPasta.length === 1 ? 'arquivo' : 'arquivos'}`,
-      abertaPorPadrao: itensDaPasta.length > 0,
       conteudo: (
         <div className="pasta-texto-conteudo">
           <form action={renomearPastaTexto} className="renomear-pasta-texto">
@@ -171,7 +163,6 @@ export default async function PaginaAventura({
       rotulo: 'Sem pasta',
       icone: '📄',
       resumo: `${textosSemPasta.length} ${textosSemPasta.length === 1 ? 'arquivo' : 'arquivos'}`,
-      abertaPorPadrao: true,
       conteudo: (
         <ListaArquivosTexto aventuraId={aventura.id} itens={textosSemPasta} pastas={pastas} />
       ),
