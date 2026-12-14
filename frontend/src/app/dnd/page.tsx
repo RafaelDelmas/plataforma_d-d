@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../infraestrutura/sessao';
 import { calcularDefesas, normalizarConteudo, porcentagemVida } from './dados-ficha';
@@ -104,7 +105,11 @@ export default async function PaginaDnd() {
 
   const sessoes: ResumoSessao[] = rSessoes?.ok ? await rSessoes.json() : [];
   const convites: Convite[] = rConvites?.ok ? await rConvites.json() : [];
-  const ficha = rFicha?.ok ? normalizarConteudo((await rFicha.json()).content) : null;
+  const corpoFicha = rFicha?.ok ? await rFicha.json() : null;
+  if (usuario.role !== 'admin' && corpoFicha?.hasSheet === false) {
+    redirect('/dnd/minha-ficha/editar?primeira=1');
+  }
+  const ficha = corpoFicha ? normalizarConteudo(corpoFicha.content) : null;
   const fichasPendentes: number = rFichas?.ok
     ? ((await rFichas.json()) as { pending?: boolean }[]).filter((conta) => conta.pending).length
     : 0;

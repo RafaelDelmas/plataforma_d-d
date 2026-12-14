@@ -25,6 +25,17 @@ export async function entrar(_estado: EstadoFormularioAutenticacao, formulario: 
 
   const { accessToken: tokenAcesso, expiresIn: validadeSegundos } = await resposta.json();
   await gravarSessao(tokenAcesso, validadeSegundos);
+
+  // Conta recém-criada (sem ficha salva) entra direto no guia de criação da primeira ficha.
+  const [respostaUsuario, respostaFicha] = await Promise.all([
+    requisitarApi('/auth/me', undefined, tokenAcesso).catch(() => null),
+    requisitarApi('/sheets/me', undefined, tokenAcesso).catch(() => null),
+  ]);
+  const usuario = respostaUsuario?.ok ? await respostaUsuario.json() as { role?: string } : null;
+  const ficha = respostaFicha?.ok ? await respostaFicha.json() as { hasSheet?: boolean } : null;
+  if (usuario?.role !== 'admin' && ficha?.hasSheet === false) {
+    redirect('/dnd/minha-ficha/editar?primeira=1');
+  }
   redirect('/');
 }
 

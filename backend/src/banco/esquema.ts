@@ -217,6 +217,8 @@ export const fichas = pgTable('character_sheets', {
   conteudo: jsonb('content').$type<ConteudoFicha>().notNull(),
   conteudoPendente: jsonb('pending_content').$type<ConteudoFicha>(),
   pendenteEm: timestamp('pending_at', { withTimezone: true }),
+  /** Quando a ficha foi salva pela primeira vez (define a janela inicial de 5 minutos de edição). */
+  primeiroSalvoEm: timestamp('first_saved_at', { withTimezone: true }),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

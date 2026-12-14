@@ -24,13 +24,13 @@ export class ControladorFichas {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   obterMinha(@SessaoAtual() sessao: SessaoAtiva) {
-    return this.fichas.obterPropria(sessao.usuario.id);
+    return this.fichas.obterPropria(sessao.usuario.id, sessao.usuario.role === 'admin');
   }
 
   @Put('me')
   @Header('Cache-Control', 'no-store')
   salvarMinha(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarFichaDto) {
-    return this.fichas.salvarPropria(sessao.usuario.id, dados.content);
+    return this.fichas.salvarPropria(sessao.usuario.id, dados.content, sessao.usuario.role === 'admin');
   }
 
   @Put('me/notes')

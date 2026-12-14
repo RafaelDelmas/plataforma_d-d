@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { exigirUsuario } from '../infraestrutura/sessao';
+import { redirect } from 'next/navigation';
+import { requisitarApi } from '../infraestrutura/api';
+import { exigirUsuario, obterTokenSessao } from '../infraestrutura/sessao';
 import { Navegacao } from './navegacao';
 import { Rodape } from './rodape';
 import { MarcaDado } from './marca-dado';
@@ -15,6 +17,14 @@ function IconeEscudo() {
 
 export default async function PaginaInicial() {
   const usuario = await exigirUsuario();
+  const token = await obterTokenSessao();
+  const respostaFicha = await requisitarApi('/sheets/me', undefined, token).catch(() => null);
+  const corpoFicha = respostaFicha?.ok
+    ? await respostaFicha.json() as { hasSheet?: boolean }
+    : null;
+  if (usuario.role !== 'admin' && corpoFicha?.hasSheet === false) {
+    redirect('/dnd/minha-ficha/editar?primeira=1');
+  }
   const primeiroNome = usuario.name.trim().split(/\s+/)[0] ?? usuario.name;
 
   return (

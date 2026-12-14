@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { isUUID } from 'class-validator';
-import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import { ServicoBanco } from '../banco/banco.module.js';
 import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios, type ItemInventario } from '../banco/esquema.js';
 import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
@@ -8,6 +8,20 @@ import { chaveDePericia, chavesPericias, normalizarConteudo } from './fichas.con
 import type { ConteudoFichaDto, CriarPericiaDto, ItemInventarioDto } from './fichas.dto.js';
 
 const camposPublicosUsuario = { id: usuarios.id, name: usuarios.nome, email: usuarios.email, role: usuarios.perfil };
+/** Janela de edição livre após o primeiro salvamento da ficha (mesmo fora de sessão). */
+const JANELA_EDICAO_INICIAL_MS = 5 * 60 * 1000;
+
+type LinhaFicha = typeof fichas.$inferSelect | undefined;
+
+function limiteEdicaoInicial(linha: LinhaFicha) {
+  if (!linha?.primeiroSalvoEm) return null;
+  return new Date(linha.primeiroSalvoEm.getTime() + JANELA_EDICAO_INICIAL_MS);
+}
+
+function dentroDaJanelaInicial(linha: LinhaFicha, agora = Date.now()) {
+  const limite = limiteEdicaoInicial(linha);
+  return Boolean(limite && limite.getTime() > agora);
+}
 
 @Injectable()
 export class ServicoFichas {
@@ -16,9 +30,11 @@ export class ServicoFichas {
     @Optional() private readonly tempoReal?: ServicoTempoReal,
   ) {}
 
-  async obterPropria(usuarioId: string) {
+  async obterPropria(usuarioId: string, admin = false) {
     const linha = await this.buscar(usuarioId);
     const sessaoAtiva = await this.sessaoAtiva(usuarioId);
+    const limiteInicial = limiteEdicaoInicial(linha);
+    const janelaInicialAberta = dentroDaJanelaInicial(linha);
     const minhasCondicoes = sessaoAtiva
       ? await this.servicoBanco.banco
           .select({
@@ -31,10 +47,16 @@ export class ServicoFichas {
           .where(and(eq(condicoes.sessaoId, sessaoAtiva.id), eq(condicoes.usuarioId, usuarioId)))
           .orderBy(condicoes.criadoEm)
       : [];
+    const hasSheet = Boolean(linha?.primeiroSalvoEm);
     return {
       content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
       updatedAt: linha?.atualizadoEm ?? null,
-      editable: Boolean(sessaoAtiva),
+      /** Sem ficha ainda: primeira criação liberada; depois vale a janela de 5 min, sessão ativa ou admin. */
+      editable: admin || !hasSheet || janelaInicialAberta || Boolean(sessaoAtiva),
+      hasSheet,
+      firstSavedAt: linha?.primeiroSalvoEm ?? null,
+      initialEditUntil: hasSheet ? limiteInicial : null,
+      inInitialEditWindow: hasSheet && janelaInicialAberta,
       liveSession: sessaoAtiva,
       conditions: minhasCondicoes,
       pendingContent: linha?.conteudoPendente ?? null,
@@ -42,24 +64,85 @@ export class ServicoFichas {
     };
   }
 
-  /** Edição do jogador: fica pendente até o mestre aprovar. */
-  async salvarPropria(usuarioId: string, conteudo: ConteudoFichaDto) {
-    await this.exigirEdicao(usuarioId);
+  /**
+   * Edição do jogador. O primeiro salvamento cria a ficha direto (sem aprovação)
+   * e abre 5 minutos de edição livre; dentro dessa janela (ou para admin) grava
+   * direto; fora dela só durante sessão ativa, quando entra como pendência.
+   */
+  async salvarPropria(usuarioId: string, conteudo: ConteudoFichaDto, admin = false) {
+    const linha = await this.buscar(usuarioId);
     const agora = new Date();
-    const pendente = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    const normalizado = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    const primeiroSalvamento = !linha?.primeiroSalvoEm;
+
+    if (primeiroSalvamento) {
+      await this.servicoBanco.banco
+        .insert(fichas)
+        .values({
+          usuarioId,
+          conteudo: normalizado,
+          conteudoPendente: null,
+          pendenteEm: null,
+          primeiroSalvoEm: agora,
+          atualizadoEm: agora,
+        })
+        .onConflictDoUpdate({
+          target: fichas.usuarioId,
+          set: {
+            conteudo: normalizado,
+            conteudoPendente: null,
+            pendenteEm: null,
+            primeiroSalvoEm: agora,
+            atualizadoEm: agora,
+          },
+        });
+      return {
+        content: normalizado,
+        updatedAt: agora,
+        pendingAt: null,
+        firstSave: true,
+        savedDirectly: true,
+        initialEditUntil: new Date(agora.getTime() + JANELA_EDICAO_INICIAL_MS),
+      };
+    }
+
+    const janelaAberta = dentroDaJanelaInicial(linha, agora.getTime());
+    if (admin || janelaAberta) {
+      await this.servicoBanco.banco
+        .update(fichas)
+        .set({
+          conteudo: normalizado,
+          conteudoPendente: null,
+          pendenteEm: null,
+          atualizadoEm: agora,
+        })
+        .where(eq(fichas.usuarioId, usuarioId));
+      return {
+        content: normalizado,
+        updatedAt: agora,
+        pendingAt: null,
+        firstSave: false,
+        savedDirectly: true,
+        initialEditUntil: limiteEdicaoInicial(linha),
+      };
+    }
+
+    if (!(await this.emSessaoAtiva(usuarioId))) {
+      throw new ForbiddenException(
+        'O prazo de edição inicial de 5 minutos terminou. A ficha agora só pode ser editada pelo administrador ou durante uma sessão ativa.',
+      );
+    }
+
     await this.servicoBanco.banco
-      .insert(fichas)
-      .values({
-        usuarioId,
-        conteudo: normalizarConteudo({}),
-        conteudoPendente: pendente,
-        pendenteEm: agora,
-      })
-      .onConflictDoUpdate({
-        target: fichas.usuarioId,
-        set: { conteudoPendente: pendente, pendenteEm: agora },
-      });
-    return { pendingAt: agora };
+      .update(fichas)
+      .set({ conteudoPendente: normalizado, pendenteEm: agora })
+      .where(eq(fichas.usuarioId, usuarioId));
+    return {
+      pendingAt: agora,
+      firstSave: false,
+      savedDirectly: false,
+      initialEditUntil: limiteEdicaoInicial(linha),
+    };
   }
 
   async salvarAnotacoes(usuarioId: string, notas: string) {
@@ -68,7 +151,7 @@ export class ServicoFichas {
       { ...(linha?.conteudo ?? {}), notes: notas },
       await this.chavesPericiasCustom(),
     );
-    return this.gravar(usuarioId, conteudo);
+    return this.gravar(usuarioId, conteudo, false);
   }
 
   /** Vida do jogador: grava direto no conteúdo (é estado de combate) e publica ao vivo. */
@@ -166,14 +249,15 @@ export class ServicoFichas {
         role: usuarios.perfil,
         updatedAt: fichas.atualizadoEm,
         pendenteEm: fichas.pendenteEm,
+        primeiroSalvoEm: fichas.primeiroSalvoEm,
       })
       .from(usuarios)
       .leftJoin(fichas, eq(fichas.usuarioId, usuarios.id))
       .orderBy(desc(usuarios.criadoEm), desc(usuarios.id));
 
-    return linhas.map(({ updatedAt, pendenteEm, ...conta }) => ({
+    return linhas.map(({ updatedAt, pendenteEm, primeiroSalvoEm, ...conta }) => ({
       ...conta,
-      hasSheet: updatedAt !== null,
+      hasSheet: primeiroSalvoEm !== null,
       pending: pendenteEm !== null,
       updatedAt,
     }));
@@ -183,11 +267,15 @@ export class ServicoFichas {
     const conta = await this.buscarConta(usuarioId);
     const linha = await this.buscar(usuarioId);
     const sessao = await this.sessaoAtiva(usuarioId);
+    const hasSheet = Boolean(linha?.primeiroSalvoEm);
     return {
       user: conta,
       content: normalizarConteudo(linha?.conteudo, await this.chavesPericiasCustom()),
       updatedAt: linha?.atualizadoEm ?? null,
       editable: edicaoLivre || Boolean(sessao),
+      hasSheet,
+      firstSavedAt: linha?.primeiroSalvoEm ?? null,
+      initialEditUntil: hasSheet ? limiteEdicaoInicial(linha) : null,
       liveSession: sessao,
       pendingContent: linha?.conteudoPendente ?? null,
       pendingAt: linha?.pendenteEm ?? null,
@@ -421,26 +509,32 @@ export class ServicoFichas {
     }
   }
 
-  private async gravar(usuarioId: string, conteudo: ConteudoFichaDto) {
+  private async gravar(usuarioId: string, conteudo: ConteudoFichaDto, marcarSalvamento = true) {
     const agora = new Date();
     const normalizado = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    const valoresInsercao = {
+      usuarioId,
+      conteudo: normalizado,
+      conteudoPendente: null,
+      pendenteEm: null,
+      atualizadoEm: agora,
+      ...(marcarSalvamento ? { primeiroSalvoEm: agora } : {}),
+    };
+    const atualizacao = {
+      conteudo: normalizado,
+      conteudoPendente: null,
+      pendenteEm: null,
+      atualizadoEm: agora,
+      ...(marcarSalvamento
+        ? { primeiroSalvoEm: sql`coalesce(${fichas.primeiroSalvoEm}, ${agora})` }
+        : {}),
+    };
     const [linha] = await this.servicoBanco.banco
       .insert(fichas)
-      .values({
-        usuarioId,
-        conteudo: normalizado,
-        conteudoPendente: null,
-        pendenteEm: null,
-        atualizadoEm: agora,
-      })
+      .values(valoresInsercao)
       .onConflictDoUpdate({
         target: fichas.usuarioId,
-        set: {
-          conteudo: normalizado,
-          conteudoPendente: null,
-          pendenteEm: null,
-          atualizadoEm: agora,
-        },
+        set: atualizacao,
       })
       .returning({ updatedAt: fichas.atualizadoEm });
     return { content: normalizado, updatedAt: linha.updatedAt };

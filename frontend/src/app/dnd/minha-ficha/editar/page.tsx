@@ -7,6 +7,7 @@ import { salvarFicha } from '../../acoes-ficha';
 import { carregarPericiasCustom } from '../../carregar-pericias';
 import { normalizarConteudo } from '../../dados-ficha';
 import { FormularioFicha } from '../../formulario-ficha';
+import { AvisoEdicaoInicial } from '../aviso-edicao-inicial';
 
 export const metadata: Metadata = { title: 'Editar Ficha | D&D' };
 
@@ -44,6 +45,9 @@ export default async function PaginaEditarMinhaFicha() {
   const ficha = normalizarConteudo(corpo.pendingContent ?? corpo.content, periciasCustom);
   const editavel = corpo.editable === true;
   const pendenteEm: string | null = corpo.pendingAt ?? null;
+  const hasSheet = corpo.hasSheet === true;
+  const initialEditUntil: string | null = corpo.initialEditUntil ?? null;
+  const inInitialEditWindow = corpo.inInitialEditWindow === true && Boolean(initialEditUntil);
 
   if (!editavel) {
     return (
@@ -55,10 +59,12 @@ export default async function PaginaEditarMinhaFicha() {
         </header>
 
         <section className="painel-dnd" aria-labelledby="titulo-bloqueio">
-          <h2 id="titulo-bloqueio">Edição liberada durante a sessão</h2>
+          <h2 id="titulo-bloqueio">Edição liberada na sessão ou nos primeiros 5 minutos</h2>
           <p className="texto-dnd">
-            Pela regra da mesa, a ficha só pode ser editada <strong>durante uma sessão em andamento</strong>{' '}
-            da qual você participe. Quando o mestre iniciar a sessão, este formulário é liberado.
+            A ficha pode ser editada <strong>durante uma sessão em andamento</strong> da qual você
+            participe e, depois do primeiro salvamento, por <strong>5 minutos</strong> mesmo fora de
+            sessão. Passado esse prazo, somente o administrador pode editar (ou o mestre durante a
+            sessão, com aprovação).
           </p>
           <p className="texto-dnd">
             Suas <strong>anotações</strong> continuam disponíveis a qualquer momento, mesmo fora de sessão.
@@ -77,12 +83,38 @@ export default async function PaginaEditarMinhaFicha() {
     <main className="pagina-dnd">
       <header>
         <p className="rotulo-dnd">Personagem</p>
-        <h1>Editar minha ficha</h1>
+        <h1>{hasSheet ? 'Editar minha ficha' : 'Crie sua primeira ficha'}</h1>
         <p className="introducao-dnd">
-          Preencha os campos e clique em <strong>Salvar ficha</strong>. Durante a sessão, a edição vai para
-          aprovação do mestre.
+          {hasSheet
+            ? 'Preencha os campos e clique em Salvar ficha. Durante a sessão, a edição vai para aprovação do mestre.'
+            : 'Bem-vindo(a)! Comece preenchendo o nome e os dados do seu personagem. Ao salvar a primeira vez, sua ficha é criada e você ganha 5 minutos para continuar ajustando, mesmo fora de sessão.'}
         </p>
       </header>
+
+      {!hasSheet && (
+        <section className="painel-dnd onboarding-criacao" aria-labelledby="titulo-onboarding">
+          <h2 id="titulo-onboarding">Como funciona a primeira ficha</h2>
+          <ol className="onboarding-passos">
+            <li>
+              <strong>Preencha os dados do personagem.</strong> Você pode usar as sanfonas para abrir só
+              as seções que quiser editar.
+            </li>
+            <li>
+              <strong>Clique em “Salvar ficha”.</strong> A primeira versão é salva na hora, sem precisar
+              esperar uma sessão ou aprovação.
+            </li>
+            <li>
+              <strong>Ajuste por 5 minutos.</strong> Depois do primeiro salvamento, você pode continuar
+              editando e salvando por 5 minutos. Passado esse prazo, a ficha só pode ser editada pelo
+              administrador ou durante uma sessão ativa (com aprovação do mestre).
+            </li>
+          </ol>
+        </section>
+      )}
+
+      {hasSheet && inInitialEditWindow && initialEditUntil && (
+        <AvisoEdicaoInicial prazo={initialEditUntil} />
+      )}
 
       {pendenteEm && (
         <section className="painel-dnd destaque-notas" aria-labelledby="titulo-pendente">

@@ -3689,6 +3689,21 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .area-dnd [id] { scroll-margin-top: 8rem; }
 }
 
+/* ---------- Onboarding da primeira ficha ---------- */
+.onboarding-criacao h2 { margin-top: 0; }
+.onboarding-passos {
+  display: grid;
+  gap: .5rem;
+  margin: .75rem 0 1rem;
+  padding-left: 1.25rem;
+  color: var(--dnd-texto-suave);
+  line-height: 1.55;
+}
+.onboarding-passos strong { color: var(--dnd-texto); }
+.onboarding-aviso { border-color: var(--dnd-ouro); }
+.onboarding-aviso h2 { margin-top: 0; color: var(--dnd-ouro-claro); }
+.onboarding-contagem { color: var(--dnd-ouro-claro); white-space: nowrap; }
+
 /* ---------- Editor/gerador de mapas ampliado ---------- */
 .pagina-dnd.pagina-editor-mapa { width: min(100% - 1.25rem, 118rem); }
 .pagina-dnd.pagina-editor-texto { width: min(100% - 2rem, 92rem); }

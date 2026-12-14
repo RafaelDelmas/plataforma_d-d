@@ -17,6 +17,7 @@ import { AtualizacaoPeriodica } from '../atualizacao-periodica';
 import { Sanfonas } from '../sanfonas';
 import { ehItemEquipamento } from '../dados-itens';
 import { AtalhosFicha, type AtalhoFicha } from './atalhos-ficha';
+import { AvisoEdicaoInicial } from './aviso-edicao-inicial';
 import {
   atributos,
   bonusSalvaguarda,
@@ -62,8 +63,13 @@ function IconeVazio() {
   );
 }
 
-export default async function PaginaMinhaFicha() {
+export default async function PaginaMinhaFicha({
+  searchParams,
+}: {
+  searchParams: Promise<{ criada?: string }>;
+}) {
   const usuario = await exigirUsuario();
+  const { criada } = await searchParams;
   const token = await obterTokenSessao();
   const resposta = await requisitarApi('/sheets/me', undefined, token).catch(() => null);
   if (resposta?.status === 401) redirect('/login');
@@ -76,6 +82,9 @@ export default async function PaginaMinhaFicha() {
   const pendenteEm: string | null = corpo?.pendingAt ?? null;
   const sessaoAoVivo: { id: string; name: string; adventureId?: string | null } | null = corpo?.liveSession ?? null;
   const condicoesMinhas: Condicao[] = corpo?.conditions ?? [];
+  const semFicha = corpo?.hasSheet === false;
+  const initialEditUntil: string | null = corpo?.initialEditUntil ?? null;
+  const inInitialEditWindow = corpo?.inInitialEditWindow === true && Boolean(initialEditUntil);
 
   if (!ficha) {
     return (
@@ -89,6 +98,42 @@ export default async function PaginaMinhaFicha() {
           <p className="texto-dnd">Tente novamente em instantes. Se o problema continuar, fale com o administrador.</p>
           <div className="acoes-formulario">
             <Link href="/dnd" className="botao-dnd-secundario">Voltar</Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (semFicha) {
+    return (
+      <main className="pagina-dnd">
+        <header className="cabecalho-ficha">
+          <span className="retrato-ficha"><MarcaDado /></span>
+          <div className="identidade-ficha">
+            <p className="rotulo-dnd">Personagem</p>
+            <h1>Crie sua primeira ficha</h1>
+            <p className="meta-ficha">Olá, {primeiroNome}! Seu personagem ainda não foi criado.</p>
+          </div>
+        </header>
+
+        <section className="painel-dnd onboarding-criacao" aria-labelledby="titulo-primeira-ficha">
+          <h2 id="titulo-primeira-ficha">Vamos começar pelo seu personagem</h2>
+          <p className="texto-dnd">
+            Preencha nome, raça, classe, atributos, vida, poderes e o que mais quiser. Ao salvar a
+            primeira vez, sua ficha fica pronta na hora e você tem <strong>5 minutos</strong> para
+            continuar editando, mesmo fora de sessão. Depois disso, somente o administrador (ou uma
+            sessão ativa, com aprovação do mestre) pode alterar a ficha.
+          </p>
+          <ol className="onboarding-passos">
+            <li><strong>Abra o editor</strong> e preencha os dados do personagem nas sanfonas.</li>
+            <li><strong>Salve a primeira vez</strong> para criar a ficha sem esperar sessão nem aprovação.</li>
+            <li><strong>Aproveite os 5 minutos</strong> para revisar e ajustar detalhes antes do bloqueio.</li>
+          </ol>
+          <div className="acoes-formulario">
+            <Link href="/dnd/minha-ficha/editar?primeira=1" className="botao-dnd">
+              Criar minha primeira ficha
+            </Link>
+            <Link href="/dnd" className="botao-dnd-secundario">Voltar para o início</Link>
           </div>
         </section>
       </main>
@@ -176,6 +221,10 @@ export default async function PaginaMinhaFicha() {
       </header>
 
       <AtalhosFicha atalhos={atalhosFicha} />
+
+      {inInitialEditWindow && initialEditUntil && (
+        <AvisoEdicaoInicial prazo={initialEditUntil} modo={criada ? 'criacao' : 'edicao'} />
+      )}
 
       {pendenteEm && (
         <section className="painel-dnd destaque-notas" aria-labelledby="titulo-aprovacao">

@@ -45,12 +45,29 @@ export async function salvarFicha(_estado: EstadoFicha, formulario: FormData): P
   if (resposta?.status === 400) return { situacao: 'erro', mensagem: 'Confira os valores informados na ficha.' };
   if (!resposta?.ok) return { situacao: 'erro', mensagem: 'Não foi possível salvar a ficha. Tente novamente.' };
 
+  const retorno = await resposta.json().catch(() => null) as {
+    pendingAt?: string | null;
+    firstSave?: boolean;
+    savedDirectly?: boolean;
+  } | null;
+
   revalidatePath(usuarioId ? `/dnd/fichas/${usuarioId}` : '/dnd/minha-ficha');
   revalidatePath('/dnd/minha-ficha');
   revalidatePath('/dnd/fichas');
+  revalidatePath('/dnd');
+
+  if (!usuarioId && retorno?.firstSave) {
+    // Primeira ficha criada: mostra a ficha com o aviso da janela inicial de 5 minutos.
+    redirect('/dnd/minha-ficha?criada=1');
+  }
+
   return {
     situacao: 'sucesso',
-    mensagem: usuarioId ? 'Ficha salva com sucesso.' : 'Edição enviada para aprovação do mestre.',
+    mensagem: usuarioId
+      ? 'Ficha salva com sucesso.'
+      : retorno?.pendingAt
+        ? 'Edição enviada para aprovação do mestre.'
+        : 'Ficha salva com sucesso.',
   };
 }
 
