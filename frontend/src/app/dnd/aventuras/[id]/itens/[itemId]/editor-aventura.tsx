@@ -12,6 +12,7 @@ import {
   montarHrefLink,
   resolverLinksDinamicos,
   rotulosTipoLink,
+  vincularNomesAutomaticamente,
   type AlvoLinkAventura,
   type CatalogoLinksAventura,
   type TipoLinkAventura,
@@ -199,11 +200,24 @@ export function EditorAventura({
   }
 
   // O conteúdo enviado é sempre HTML: no modo Markdown ele é convertido e os
-  // links dinâmicos recebem o nome atual do destino antes de salvar.
+  // links dinâmicos recebem o nome atual do destino antes de salvar. Nomes de
+  // NPCs, criaturas, mapas e entidades citados no texto viram links
+  // automaticamente (o servidor repete a etapa ao salvar).
   function prepararEnvio() {
     if (!campoConteudo.current) return;
     const atual = modo === 'markdown' ? markdownParaHtml(markdown) : html;
-    campoConteudo.current.value = resolverLinksDinamicos(atual, catalogo);
+    const resolvido = resolverLinksDinamicos(atual, catalogo);
+    const { html: vinculado, total } = vincularNomesAutomaticamente(
+      resolvido,
+      aventuraId,
+      catalogo,
+      itemId,
+    );
+    campoConteudo.current.value = vinculado;
+    if (total > 0) {
+      setHtml(vinculado);
+      if (modo === 'html' && editor) editor.commands.setContent(vinculado);
+    }
   }
 
   function limparPainelLink() {
@@ -670,7 +684,9 @@ export function EditorAventura({
       )}
 
       <p className="dica-editor">
-        No modo Markdown, o texto é convertido para o formato da aventura ao salvar. Alterne para “Editor rico” para ver a prévia formatada.
+        No modo Markdown, o texto é convertido para o formato da aventura ao salvar. Ao salvar, nomes de NPCs,
+        criaturas, mapas e entidades citados no texto viram links automáticos. Alterne para “Editor rico” para ver
+        a prévia formatada.
       </p>
 
       <div className="acoes-formulario">

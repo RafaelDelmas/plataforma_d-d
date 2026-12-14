@@ -4,6 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../../infraestrutura/api';
 import { obterTokenSessao } from '../../../infraestrutura/sessao';
+import { criaturasBestiario } from '../dados-bestiario';
+import {
+  catalogoLinksVazio,
+  juntarCriaturasBase,
+  vincularNomesAutomaticamente,
+  type CatalogoLinksAventura,
+} from './links-aventura';
 
 export type EstadoAventura = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
 
@@ -274,12 +281,32 @@ export async function salvarItemTexto(_estado: EstadoAventura, formulario: FormD
   if (!titulo || titulo.length > 120) return { situacao: 'erro', mensagem: 'Informe um título de até 120 caracteres.' };
   if (content.length > 200000) return { situacao: 'erro', mensagem: 'Texto muito longo.' };
 
+  // Ao salvar, nomes de NPCs, criaturas, mapas e entidades citados no texto
+  // viram links dinâmicos automaticamente.
+  const respostaLinks = await requisitarApi(
+    `/adventures/${encodeURIComponent(aventuraId)}/links`,
+    undefined,
+    token,
+  ).catch(() => null);
+  if (respostaLinks?.status === 401) redirect('/login');
+  const catalogoApi = respostaLinks?.ok
+    ? await respostaLinks.json() as CatalogoLinksAventura
+    : catalogoLinksVazio();
+  const catalogo = juntarCriaturasBase(catalogoApi, criaturasBestiario);
+  const { html: conteudoComLinks, total: linksAutomaticos } = vincularNomesAutomaticamente(
+    content,
+    aventuraId,
+    catalogo,
+    itemId,
+  );
+  if (conteudoComLinks.length > 200000) return { situacao: 'erro', mensagem: 'Texto muito longo.' };
+
   const resposta = await requisitarApi(
     `/adventures/${encodeURIComponent(aventuraId)}/items/${encodeURIComponent(itemId)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: titulo, content }),
+      body: JSON.stringify({ title: titulo, content: conteudoComLinks }),
     },
     token,
   ).catch(() => null);
@@ -290,7 +317,12 @@ export async function salvarItemTexto(_estado: EstadoAventura, formulario: FormD
 
   revalidatePath(`/dnd/aventuras/${aventuraId}`);
   revalidatePath(`/dnd/aventuras/${aventuraId}/itens/${itemId}`);
-  return { situacao: 'sucesso', mensagem: 'Arquivo salvo.' };
+  return {
+    situacao: 'sucesso',
+    mensagem: linksAutomaticos > 0
+      ? `Arquivo salvo. ${linksAutomaticos} ${linksAutomaticos === 1 ? 'link automático adicionado' : 'links automáticos adicionados'}.`
+      : 'Arquivo salvo.',
+  };
 }
 
 export async function excluirItem(formulario: FormData) {

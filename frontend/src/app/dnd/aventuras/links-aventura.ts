@@ -212,3 +212,124 @@ export function resolverLinksDinamicos(html: string, catalogo: CatalogoLinksAven
     return `<a${atributos}>${escaparHtml(alvo.nome)}</a>`;
   });
 }
+
+function escaparRegex(valor: string) {
+  return valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function encontrarFimDaTag(html: string, inicio: number) {
+  let aspas: string | null = null;
+  for (let indice = inicio + 1; indice < html.length; indice += 1) {
+    const caractere = html[indice];
+    if (aspas) {
+      if (caractere === aspas) aspas = null;
+    } else if (caractere === '"' || caractere === "'") {
+      aspas = caractere;
+    } else if (caractere === '>') {
+      return indice;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Transforma automaticamente em links os nomes de NPCs, criaturas, mapas e
+ * entidades da aventura encontrados no texto (ignorando maiúsculas/minúsculas
+ * e respeitando limites de palavra). Trechos já dentro de links ou blocos de
+ * código são preservados, assim como os nomes mais longos quando um é prefixo
+ * de outro.
+ */
+export function vincularNomesAutomaticamente(
+  html: string,
+  aventuraId: string,
+  catalogo: CatalogoLinksAventura,
+  itemAtualId?: string,
+): { html: string; total: number } {
+  if (!html) return { html, total: 0 };
+
+  const alvos: AlvoLinkAventura[] = [];
+  const vistos = new Set<string>();
+  function adicionar(tipo: TipoLinkInterno, id: string, nome: string) {
+    const limpo = nome.trim();
+    if (!limpo) return;
+    const chave = limpo.toLocaleLowerCase('pt-BR');
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    alvos.push({ tipo, id, nome: limpo });
+  }
+  // Prioridade em caso de nome repetido entre catálogos: personagem (NPC),
+  // criatura, mapa e entidade da aventura.
+  for (const npc of catalogo.npcs) adicionar('npc', npc.id, npc.name);
+  for (const criatura of catalogo.creatures) adicionar('criatura', criatura.id, criatura.name);
+  for (const mapa of catalogo.maps) adicionar('mapa', mapa.id, mapa.name);
+  for (const entidade of catalogo.entities) adicionar('entidade', entidade.id, entidade.name);
+  // O próprio arquivo não vira link para si mesmo.
+  const uteis = alvos.filter((alvo) => !(alvo.tipo === 'texto' && alvo.id === itemAtualId));
+  if (uteis.length === 0) return { html, total: 0 };
+
+  const porNome = new Map(
+    uteis.map((alvo) => [alvo.nome.toLocaleLowerCase('pt-BR'), alvo] as const),
+  );
+  const ordenados = [...uteis].sort((a, b) => b.nome.length - a.nome.length);
+  let padrao: RegExp;
+  try {
+    padrao = new RegExp(
+      `(?<![\\p{L}\\p{N}])(${ordenados.map((alvo) => escaparRegex(alvo.nome)).join('|')})(?![\\p{L}\\p{N}])`,
+      'giu',
+    );
+  } catch {
+    return { html, total: 0 };
+  }
+
+  let total = 0;
+  let resultado = '';
+  let emLink = 0;
+  let emCodigo = 0;
+  let posicao = 0;
+
+  function processarTexto(texto: string) {
+    if (!texto) return;
+    if (emLink > 0 || emCodigo > 0) {
+      resultado += texto;
+      return;
+    }
+    padrao.lastIndex = 0;
+    resultado += texto.replace(padrao, (trecho: string) => {
+      const alvo = porNome.get(trecho.toLocaleLowerCase('pt-BR'));
+      if (!alvo) return trecho;
+      total += 1;
+      const href = montarHrefLink(aventuraId, alvo.tipo, alvo);
+      return `<a href="${escaparHtml(href)}">${escaparHtml(alvo.nome)}</a>`;
+    });
+  }
+
+  while (posicao < html.length) {
+    const inicioTag = html.indexOf('<', posicao);
+    if (inicioTag === -1) {
+      processarTexto(html.slice(posicao));
+      break;
+    }
+    if (inicioTag > posicao) processarTexto(html.slice(posicao, inicioTag));
+    const fimTag = encontrarFimDaTag(html, inicioTag);
+    if (fimTag === -1) {
+      resultado += html.slice(inicioTag);
+      break;
+    }
+    const tag = html.slice(inicioTag, fimTag + 1);
+    const estrutura = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9:-]*)/.exec(tag);
+    if (estrutura) {
+      const fechamento = estrutura[1] === '/';
+      const nomeTag = estrutura[2].toLowerCase();
+      const autoFechada = /\/\s*>$/.test(tag);
+      if (!autoFechada) {
+        const delta = fechamento ? -1 : 1;
+        if (nomeTag === 'a') emLink = Math.max(0, emLink + delta);
+        else if (nomeTag === 'code' || nomeTag === 'pre') emCodigo = Math.max(0, emCodigo + delta);
+      }
+    }
+    resultado += tag;
+    posicao = fimTag + 1;
+  }
+
+  return { html: resultado, total };
+}
