@@ -1,6 +1,13 @@
 import TurndownService from 'turndown';
 import { requisitarApi } from '../../../../../../../infraestrutura/api';
 import { obterTokenSessao } from '../../../../../../../infraestrutura/sessao';
+import { criaturasBestiario } from '../../../../../../dnd/dados-bestiario';
+import {
+  catalogoLinksVazio,
+  juntarCriaturasBase,
+  resolverLinksDinamicos,
+  type CatalogoLinksAventura,
+} from '../../../../../../dnd/aventuras/links-aventura';
 
 type ItemBaixado = {
   type: 'text' | 'image';
@@ -60,11 +67,18 @@ export async function GET(
   const token = await obterTokenSessao();
   if (!token) return new Response('Sessão expirada.', { status: 401 });
 
-  const resposta = await requisitarApi(
-    `/adventures/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
-    undefined,
-    token,
-  ).catch(() => null);
+  const [resposta, respostaLinks] = await Promise.all([
+    requisitarApi(
+      `/adventures/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
+      undefined,
+      token,
+    ).catch(() => null),
+    requisitarApi(
+      `/adventures/${encodeURIComponent(id)}/links`,
+      undefined,
+      token,
+    ).catch(() => null),
+  ]);
 
   if (!resposta?.ok) {
     return new Response('Arquivo não encontrado.', {
@@ -77,8 +91,13 @@ export async function GET(
     return new Response('Apenas arquivos de texto podem ser baixados.', { status: 400 });
   }
 
+  const catalogoApi = respostaLinks?.ok
+    ? await respostaLinks.json() as CatalogoLinksAventura
+    : catalogoLinksVazio();
+  const catalogo = juntarCriaturasBase(catalogoApi, criaturasBestiario);
   const titulo = item.title.trim() || 'Arquivo sem título';
-  const conteudo = item.content ?? '';
+  // O download também mostra o nome atual dos links dinâmicos.
+  const conteudo = resolverLinksDinamicos(item.content ?? '', catalogo);
   const origem = origemPublica(request);
   const nome = nomeDoArquivo(titulo, formato);
 

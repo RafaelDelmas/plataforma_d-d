@@ -6,17 +6,37 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { salvarItemTexto, type EstadoAventura } from '../../../acoes-aventuras';
 import { htmlParaMarkdown, markdownParaHtml } from '../../../markdown';
-import type { TipoItemAventura } from '../../../../dados-aventuras';
+import {
+  descreverLink,
+  montarHrefLink,
+  resolverLinksDinamicos,
+  rotulosTipoLink,
+  type AlvoLinkAventura,
+  type CatalogoLinksAventura,
+  type TipoLinkAventura,
+  type TipoLinkInterno,
+} from '../../../links-aventura';
 
 const estadoInicial: EstadoAventura = { situacao: 'inicial', mensagem: '' };
 
+const rotulosTipoNpc: Record<string, string> = {
+  npc: 'NPC',
+  aliado: 'Aliado',
+  vilao: 'Vilão',
+};
+
 type ModoEditor = 'html' | 'markdown' | 'visualizar';
 
-export type AlvoLinkAventura = {
-  id: string;
-  title: string;
-  type: TipoItemAventura;
-};
+function agruparPorCategoria<T extends { category: string }>(lista: T[]) {
+  const grupos = new Map<string, T[]>();
+  for (const item of lista) {
+    const categoria = item.category.trim() || 'Outros';
+    const grupo = grupos.get(categoria);
+    if (grupo) grupo.push(item);
+    else grupos.set(categoria, [item]);
+  }
+  return [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+}
 
 function BotaoEditor({
   rotulo,
@@ -51,28 +71,34 @@ export function EditorAventura({
   itemId,
   tituloInicial,
   conteudoInicial,
-  alvos,
+  catalogo,
+  podeMestre,
   modoInicial = 'html',
 }: {
   aventuraId: string;
   itemId: string;
   tituloInicial: string;
   conteudoInicial: string;
-  alvos: AlvoLinkAventura[];
+  catalogo: CatalogoLinksAventura;
+  podeMestre: boolean;
   modoInicial?: ModoEditor;
 }) {
   const [titulo, setTitulo] = useState(tituloInicial);
-  const [html, setHtml] = useState(conteudoInicial);
+  const [html, setHtml] = useState(() => resolverLinksDinamicos(conteudoInicial, catalogo));
   const [modo, setModo] = useState<ModoEditor>(modoInicial);
   const [markdown, setMarkdown] = useState('');
   const [mostrarLink, setMostrarLink] = useState(false);
-  const [alvoSelecionado, setAlvoSelecionado] = useState('');
+  const [tipoLink, setTipoLink] = useState<TipoLinkAventura>('texto');
+  const [alvoLink, setAlvoLink] = useState('');
+  const [urlExterna, setUrlExterna] = useState('');
+  const [hrefAtual, setHrefAtual] = useState('');
+  const [erroLink, setErroLink] = useState('');
   const campoConteudo = useRef<HTMLInputElement>(null);
   const [estado, enviar, pendente] = useActionState<EstadoAventura, FormData>(salvarItemTexto, estadoInicial);
 
   const editor = useEditor({
     extensions: [StarterKit],
-    content: conteudoInicial,
+    content: html,
     immediatelyRender: false,
     editorProps: {
       attributes: {
@@ -81,19 +107,30 @@ export function EditorAventura({
       },
     },
     onUpdate: ({ editor: atual }) => setHtml(atual.getHTML()),
+    onSelectionUpdate: ({ editor: atual }) => {
+      const href = (atual.getAttributes('link').href as string | undefined) ?? '';
+      setHrefAtual((anterior) => (anterior === href ? anterior : href));
+    },
   });
 
   const semEditor = !editor;
+  const linkAtual = hrefAtual ? descreverLink(hrefAtual, catalogo) : null;
+  const itensTextos = catalogo.items.filter((item) => item.type === 'text' && item.id !== itemId);
+  const itensImagens = catalogo.items.filter((item) => item.type === 'image');
+  const gruposCriaturas = agruparPorCategoria(catalogo.creatures);
+  const gruposEntidades = agruparPorCategoria(catalogo.entities);
 
   function trocarParaMarkdown() {
     if (modo === 'markdown') return;
-    setMarkdown(htmlParaMarkdown(html));
+    setMarkdown(htmlParaMarkdown(resolverLinksDinamicos(html, catalogo)));
     setModo('markdown');
   }
 
   function trocarParaRico() {
     if (modo === 'html') return;
-    const convertido = modo === 'markdown' ? markdownParaHtml(markdown) : html;
+    const convertido = modo === 'markdown'
+      ? resolverLinksDinamicos(markdownParaHtml(markdown), catalogo)
+      : html;
     setHtml(convertido);
     setModo('html');
     if (editor) editor.commands.setContent(convertido);
@@ -101,44 +138,133 @@ export function EditorAventura({
 
   function trocarParaVisualizacao() {
     if (modo === 'visualizar') return;
-    if (modo === 'markdown') setHtml(markdownParaHtml(markdown));
+    const atual = modo === 'markdown' ? markdownParaHtml(markdown) : html;
+    setHtml(resolverLinksDinamicos(atual, catalogo));
     setModo('visualizar');
     setMostrarLink(false);
   }
 
-  // O conteúdo enviado é sempre HTML: no modo Markdown ele é convertido na hora do envio.
+  // O conteúdo enviado é sempre HTML: no modo Markdown ele é convertido e os
+  // links dinâmicos recebem o nome atual do destino antes de salvar.
   function prepararEnvio() {
     if (!campoConteudo.current) return;
-    campoConteudo.current.value = modo === 'markdown' ? markdownParaHtml(markdown) : html;
+    const atual = modo === 'markdown' ? markdownParaHtml(markdown) : html;
+    campoConteudo.current.value = resolverLinksDinamicos(atual, catalogo);
   }
 
-  function inserirLinkInterno() {
-    if (!editor || !alvoSelecionado) return;
-    const alvo = alvos.find((item) => item.id === alvoSelecionado);
-    if (!alvo) return;
-    const href = alvo.type === 'text'
-      ? `/dnd/aventuras/${aventuraId}/itens/${alvo.id}?visualizar=1`
-      : `/api/aventuras/${aventuraId}/itens/${alvo.id}/imagem`;
-    editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
-    setMostrarLink(false);
-    setAlvoSelecionado('');
+  function limparPainelLink() {
+    setAlvoLink('');
+    setUrlExterna('');
+    setErroLink('');
   }
 
-  function inserirLinkExterno() {
-    if (!editor) return;
-    const url = window.prompt('Endereço do link (https://…)');
-    if (!url) return;
-    if (!/^(https?:\/\/|mailto:|\/)/i.test(url.trim())) {
-      window.alert('Use um endereço http(s), mailto ou um caminho interno começando com /.');
+  function prepararPainelLink(href: string) {
+    const alvo = href ? descreverLink(href, catalogo) : null;
+    if (alvo) {
+      setTipoLink(alvo.tipo);
+      setAlvoLink(alvo.id);
+      setUrlExterna('');
+    } else if (href) {
+      setTipoLink('externo');
+      setAlvoLink('');
+      setUrlExterna(href);
+    } else {
+      setTipoLink('texto');
+      setAlvoLink('');
+      setUrlExterna('');
+    }
+    setErroLink('');
+  }
+
+  function alternarPainelLink() {
+    if (mostrarLink) {
+      setMostrarLink(false);
       return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
+    const href = (editor?.getAttributes('link').href as string | undefined) ?? '';
+    if (href) setHrefAtual(href);
+    prepararPainelLink(href);
+    setMostrarLink(true);
+  }
+
+  function trocarTipoLink(tipo: TipoLinkAventura) {
+    setTipoLink(tipo);
+    limparPainelLink();
+  }
+
+  function alvoDoCatalogo(tipo: TipoLinkInterno, id: string): AlvoLinkAventura | null {
+    if (!id) return null;
+    if (tipo === 'texto' || tipo === 'imagem') {
+      const esperado = tipo === 'texto' ? 'text' : 'image';
+      const item = catalogo.items.find(
+        (candidato) => candidato.id === id && candidato.type === esperado,
+      );
+      return item ? { tipo, id: item.id, nome: item.title } : null;
+    }
+    if (tipo === 'npc') {
+      const npc = catalogo.npcs.find((candidato) => candidato.id === id);
+      return npc ? { tipo, id: npc.id, nome: npc.name } : null;
+    }
+    if (tipo === 'criatura') {
+      const criatura = catalogo.creatures.find((candidato) => candidato.id === id);
+      return criatura ? { tipo, id: criatura.id, nome: criatura.name } : null;
+    }
+    const entidade = catalogo.entities.find((candidato) => candidato.id === id);
+    return entidade ? { tipo, id: entidade.id, nome: entidade.name } : null;
+  }
+
+  /**
+   * Cria um link com texto controlado por nós. Quando o cursor está dentro de
+   * um link existente, o trecho inteiro é substituído em vez de aninhar outro.
+   */
+  function aplicarLink(href: string, texto: string, preservarSelecao = false) {
+    if (!editor) return;
+    if (preservarSelecao && !editor.state.selection.empty) {
+      editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+      setHrefAtual(href);
+      return;
+    }
+    const cadeia = editor.chain().focus();
+    if (editor.state.selection.empty && editor.isActive('link')) {
+      cadeia.extendMarkRange('link');
+    }
+    cadeia.insertContent({
+      type: 'text',
+      text: texto,
+      marks: [{ type: 'link', attrs: { href } }],
+    }).run();
+    setHrefAtual(href);
+  }
+
+  function inserirLink() {
+    if (!editor) return;
+
+    if (tipoLink === 'externo') {
+      const url = urlExterna.trim();
+      if (!/^(https?:\/\/|mailto:|\/)/i.test(url)) {
+        setErroLink('Use um endereço http(s), mailto ou um caminho interno começando com /.');
+        return;
+      }
+      aplicarLink(url, url, true);
+      setMostrarLink(false);
+      return;
+    }
+
+    const alvo = alvoDoCatalogo(tipoLink, alvoLink);
+    if (!alvo) {
+      setErroLink('Escolha o destino do link.');
+      return;
+    }
+    // Links internos sempre exibem o nome do destino, então o texto é o nome
+    // atual do alvo (não a seleção), e acompanha renomeações futuras.
+    aplicarLink(montarHrefLink(aventuraId, tipoLink, alvo), alvo.nome);
     setMostrarLink(false);
   }
 
   function removerLink() {
     if (!editor) return;
     editor.chain().focus().extendMarkRange('link').unsetLink().run();
+    setHrefAtual('');
     setMostrarLink(false);
   }
 
@@ -146,7 +272,7 @@ export function EditorAventura({
     <form action={enviar} className="formulario-editor" onSubmit={prepararEnvio}>
       <input type="hidden" name="aventuraId" value={aventuraId} />
       <input type="hidden" name="itemId" value={itemId} />
-      <input ref={campoConteudo} type="hidden" name="content" defaultValue={conteudoInicial} />
+      <input ref={campoConteudo} type="hidden" name="content" defaultValue={html} />
 
       <label className="campo campo-titulo-editor">
         <span>Título do arquivo</span>
@@ -233,7 +359,13 @@ export function EditorAventura({
             <BotaoEditor rotulo="•" titulo="Lista com marcadores" ativo={editor?.isActive('bulletList')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
             <BotaoEditor rotulo="1." titulo="Lista numerada" ativo={editor?.isActive('orderedList')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
             <BotaoEditor rotulo="❝" titulo="Citação" ativo={editor?.isActive('blockquote')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
-            <BotaoEditor rotulo="Link" titulo="Inserir link para texto, imagem ou site" ativo={editor?.isActive('link') || mostrarLink} desabilitado={semEditor} onClick={() => setMostrarLink((aberto) => !aberto)} />
+            <BotaoEditor
+              rotulo="Link"
+              titulo="Inserir link para texto, imagem, NPC, criatura, entidade ou site"
+              ativo={editor?.isActive('link') || mostrarLink}
+              desabilitado={semEditor}
+              onClick={alternarPainelLink}
+            />
             <span className="divisor-editor" aria-hidden="true" />
             <BotaoEditor rotulo="↶" titulo="Desfazer" desabilitado={semEditor || !editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()} />
             <BotaoEditor rotulo="↷" titulo="Refazer" desabilitado={semEditor || !editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()} />
@@ -241,36 +373,154 @@ export function EditorAventura({
 
           {mostrarLink && (
             <div className="painel-link-editor">
-              <label className="campo">
-                <span>Texto ou imagem desta aventura</span>
-                <select
-                  value={alvoSelecionado}
-                  onChange={(evento) => setAlvoSelecionado(evento.target.value)}
-                >
-                  <option value="">Escolha o destino…</option>
-                  {alvos.filter((alvo) => alvo.id !== itemId).map((alvo) => (
-                    <option key={alvo.id} value={alvo.id}>
-                      {alvo.type === 'text' ? '📄' : '🖼️'} {alvo.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="acoes-formulario">
-                <button
-                  type="button"
-                  className="botao-dnd"
-                  disabled={!alvoSelecionado}
-                  onClick={inserirLinkInterno}
-                >
-                  Inserir link interno
+              <div className="painel-link-topo">
+                <strong>Inserir link</strong>
+                {hrefAtual && (
+                  <span className="link-atual">
+                    Link atual: {linkAtual
+                      ? `${rotulosTipoLink[linkAtual.tipo]} · ${linkAtual.nome}`
+                      : hrefAtual}
+                  </span>
+                )}
+              </div>
+
+              <p className="dica-link">
+                Links internos exibem o nome atual do destino. Renomear um NPC, criatura, entidade ou
+                arquivo atualiza o texto do link automaticamente.
+              </p>
+
+              <div className="chips-categoria" role="group" aria-label="Tipo de link">
+                <button type="button" aria-pressed={tipoLink === 'texto'} onClick={() => trocarTipoLink('texto')}>
+                  📄 Texto
                 </button>
-                <button type="button" className="botao-dnd-secundario" onClick={inserirLinkExterno}>
-                  Link externo…
+                <button type="button" aria-pressed={tipoLink === 'imagem'} onClick={() => trocarTipoLink('imagem')}>
+                  🖼️ Imagem
                 </button>
-                <button type="button" className="botao-dnd-secundario" onClick={removerLink}>
-                  Remover link
+                {podeMestre && (
+                  <button type="button" aria-pressed={tipoLink === 'npc'} onClick={() => trocarTipoLink('npc')}>
+                    🧙 NPC
+                  </button>
+                )}
+                <button type="button" aria-pressed={tipoLink === 'criatura'} onClick={() => trocarTipoLink('criatura')}>
+                  🐉 Criatura
+                </button>
+                <button type="button" aria-pressed={tipoLink === 'entidade'} onClick={() => trocarTipoLink('entidade')}>
+                  🗂️ Entidade
+                </button>
+                <button type="button" aria-pressed={tipoLink === 'externo'} onClick={() => trocarTipoLink('externo')}>
+                  🌐 Externo
                 </button>
               </div>
+
+              <div className="painel-link-destino">
+                {tipoLink === 'texto' || tipoLink === 'imagem' ? (
+                  <label className="campo">
+                    <span>{tipoLink === 'texto' ? 'Texto da aventura' : 'Imagem da aventura'}</span>
+                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                      <option value="">Escolha o destino…</option>
+                      {(tipoLink === 'texto' ? itensTextos : itensImagens).map((item) => (
+                        <option key={item.id} value={item.id}>{item.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : tipoLink === 'npc' ? (
+                  <label className="campo">
+                    <span>NPC ou aliado</span>
+                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                      <option value="">Escolha o destino…</option>
+                      {catalogo.npcs.map((npc) => (
+                        <option key={npc.id} value={npc.id}>
+                          {npc.name} · {rotulosTipoNpc[npc.kind] ?? 'NPC'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : tipoLink === 'criatura' ? (
+                  <label className="campo">
+                    <span>Criatura do bestiário</span>
+                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                      <option value="">Escolha o destino…</option>
+                      {gruposCriaturas.map(([categoria, criaturas]) => (
+                        <optgroup key={categoria} label={categoria}>
+                          {criaturas.map((criatura) => (
+                            <option key={criatura.id} value={criatura.id}>{criatura.name}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+                ) : tipoLink === 'entidade' ? (
+                  <label className="campo">
+                    <span>Entidade da aventura</span>
+                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                      <option value="">Escolha o destino…</option>
+                      {gruposEntidades.map(([categoria, entidades]) => (
+                        <optgroup key={categoria} label={categoria}>
+                          {entidades.map((entidade) => (
+                            <option key={entidade.id} value={entidade.id}>{entidade.name}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label className="campo">
+                    <span>Endereço do link</span>
+                    <input
+                      value={urlExterna}
+                      onChange={(evento) => setUrlExterna(evento.target.value)}
+                      placeholder="https://… ou /dnd/…"
+                      inputMode="url"
+                    />
+                  </label>
+                )}
+
+                <div className="acoes-formulario">
+                  <button
+                    type="button"
+                    className="botao-dnd"
+                    onClick={inserirLink}
+                    disabled={tipoLink === 'externo' ? !urlExterna.trim() : !alvoLink}
+                  >
+                    Inserir link
+                  </button>
+                  <button
+                    type="button"
+                    className="botao-dnd-secundario"
+                    onClick={removerLink}
+                    disabled={!hrefAtual}
+                  >
+                    Remover link
+                  </button>
+                  <button
+                    type="button"
+                    className="botao-dnd-secundario"
+                    onClick={() => setMostrarLink(false)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+
+              {erroLink && <p className="aviso erro" role="alert">{erroLink}</p>}
+
+              {tipoLink === 'texto' && itensTextos.length === 0 && (
+                <p className="dica-link">Nenhum outro texto nesta aventura.</p>
+              )}
+              {tipoLink === 'imagem' && itensImagens.length === 0 && (
+                <p className="dica-link">Nenhuma imagem nesta aventura.</p>
+              )}
+              {tipoLink === 'npc' && catalogo.npcs.length === 0 && (
+                <p className="dica-link">
+                  Nenhum NPC na biblioteca ainda. <Link href="/dnd/npcs">Criar NPC ou aliado</Link>.
+                </p>
+              )}
+              {tipoLink === 'entidade' && catalogo.entities.length === 0 && (
+                <p className="dica-link">
+                  Nenhuma entidade no catálogo.{' '}
+                  <Link href={`/dnd/aventuras/${aventuraId}/entidades`}>Abrir catálogo de entidades</Link>.
+                </p>
+              )}
             </div>
           )}
 

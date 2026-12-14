@@ -4,6 +4,13 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../../../infraestrutura/sessao';
 import type { Aventura, ItemTextoAventura } from '../../../../dados-aventuras';
+import { criaturasBestiario } from '../../../../dados-bestiario';
+import {
+  catalogoLinksVazio,
+  juntarCriaturasBase,
+  resolverLinksDinamicos,
+  type CatalogoLinksAventura,
+} from '../../../links-aventura';
 import { excluirItem } from '../../../acoes-aventuras';
 import { BotaoConfirmar } from '../../botao-confirmar';
 import { EditorAventura } from './editor-aventura';
@@ -17,14 +24,15 @@ export default async function PaginaArquivoAventura({
   params: Promise<{ id: string; itemId: string }>;
   searchParams: Promise<{ visualizar?: string }>;
 }) {
-  await exigirUsuario();
+  const usuario = await exigirUsuario();
   const { id, itemId } = await params;
   const { visualizar } = await searchParams;
   const token = await obterTokenSessao();
 
-  const [respostaAventura, respostaItem] = await Promise.all([
+  const [respostaAventura, respostaItem, respostaLinks] = await Promise.all([
     requisitarApi(`/adventures/${encodeURIComponent(id)}`, undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`, undefined, token).catch(() => null),
+    requisitarApi(`/adventures/${encodeURIComponent(id)}/links`, undefined, token).catch(() => null),
   ]);
   if (respostaAventura?.status === 401 || respostaItem?.status === 401) redirect('/login');
   if (respostaAventura?.status === 404 || respostaItem?.status === 404) notFound();
@@ -34,6 +42,11 @@ export default async function PaginaArquivoAventura({
   if (item.type !== 'text') redirect(`/dnd/aventuras/${id}`);
 
   const aventura = respostaAventura?.ok ? await respostaAventura.json() as Aventura : null;
+  const catalogoApi = respostaLinks?.ok
+    ? await respostaLinks.json() as CatalogoLinksAventura
+    : catalogoLinksVazio();
+  const catalogo = juntarCriaturasBase(catalogoApi, criaturasBestiario);
+  const conteudoInicial = resolverLinksDinamicos(item.content ?? '', catalogo);
 
   return (
     <main className="pagina-dnd pagina-editor-texto">
@@ -50,8 +63,9 @@ export default async function PaginaArquivoAventura({
         <h1>{item.title}</h1>
         <p className="introducao-dnd">
           Use a barra de formatação para títulos, listas, ênfases e links. O botão <strong>Link</strong> permite
-          apontar para outro texto ou imagem desta aventura. Alterne para <strong>Visualizar</strong> para abrir
-          os links e conferir o resultado.
+          apontar para outro texto, imagem, NPC, criatura ou entidade. Links internos mostram sempre o nome
+          atual do destino: se um NPC ou criatura for renomeado, o texto do link acompanha. Alterne para
+          <strong>Visualizar</strong> para abrir os links e conferir o resultado.
         </p>
       </header>
 
@@ -61,12 +75,9 @@ export default async function PaginaArquivoAventura({
           aventuraId={id}
           itemId={itemId}
           tituloInicial={item.title}
-          conteudoInicial={item.content ?? ''}
-          alvos={(aventura?.items ?? []).map((alvo) => ({
-            id: alvo.id,
-            title: alvo.title,
-            type: alvo.type,
-          }))}
+          conteudoInicial={conteudoInicial}
+          catalogo={catalogo}
+          podeMestre={usuario.role === 'admin' || usuario.isMaster}
           modoInicial={visualizar === '1' ? 'visualizar' : 'html'}
         />
       </section>

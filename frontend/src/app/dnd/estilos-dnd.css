@@ -1807,12 +1807,69 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .painel-link-editor {
   display: grid;
-  gap: .55rem;
-  padding: .75rem .9rem;
+  gap: .6rem;
+  padding: .8rem .95rem;
   border-bottom: 1px solid var(--dnd-borda);
   background: rgb(232 185 85 / .06);
 }
 .painel-link-editor .campo { max-width: 32rem; }
+.painel-link-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem;
+}
+.painel-link-topo strong {
+  color: var(--dnd-ouro-claro);
+  font-size: .9rem;
+}
+.link-atual {
+  max-width: 100%;
+  padding: .18rem .55rem;
+  border: 1px solid rgb(232 185 85 / .35);
+  border-radius: 999px;
+  background: rgb(232 185 85 / .1);
+  color: var(--dnd-ouro-claro);
+  font-size: .74rem;
+  overflow-wrap: anywhere;
+}
+.painel-link-editor .dica-link {
+  margin: 0;
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.painel-link-editor .dica-link a {
+  color: var(--dnd-ouro-claro);
+  text-decoration: underline;
+  text-underline-offset: .15rem;
+}
+.painel-link-editor .chips-categoria { gap: .35rem; }
+.painel-link-editor .chips-categoria button { padding: .3rem .7rem; }
+.painel-link-destino {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .55rem;
+}
+.painel-link-destino .campo {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: none;
+}
+.painel-link-destino .acoes-formulario {
+  align-items: center;
+  gap: .4rem;
+}
+.painel-link-editor .aviso { margin: 0; }
+
+@media (max-width: 68rem) {
+  .painel-link-destino .campo { flex: 1 1 100%; }
+  .painel-link-destino .acoes-formulario { width: 100%; }
+  .painel-link-destino .acoes-formulario .botao-dnd,
+  .painel-link-destino .acoes-formulario .botao-dnd-secundario { flex: 1 1 auto; }
+}
 .barra-visualizacao {
   justify-content: space-between;
   gap: .6rem;

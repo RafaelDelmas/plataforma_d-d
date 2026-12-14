@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../infraestrutura/sessao';
-import { mapearCriaturasApi, type CriaturaBestiarioApi } from '../dados-bestiario';
+import { criaturasBestiario, mapearCriaturasApi, type CriaturaBestiarioApi } from '../dados-bestiario';
 import { PainelBestiario } from './painel-bestiario';
 
 export const metadata: Metadata = { title: 'Bestiário | D&D' };
@@ -10,10 +10,10 @@ export const metadata: Metadata = { title: 'Bestiário | D&D' };
 export default async function PaginaBestiario({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string; busca?: string }>;
+  searchParams: Promise<{ erro?: string; busca?: string; criatura?: string }>;
 }) {
   const usuario = await exigirUsuario();
-  const { erro, busca } = await searchParams;
+  const { erro, busca, criatura } = await searchParams;
 
   const token = await obterTokenSessao();
   const resposta = await requisitarApi('/bestiary', undefined, token).catch(() => null);
@@ -21,6 +21,15 @@ export default async function PaginaBestiario({
   const criaturasCustom = resposta?.ok
     ? mapearCriaturasApi(await resposta.json() as CriaturaBestiarioApi[])
     : [];
+
+  // Links dinâmicos dos textos apontam para `?criatura=<id>` (UUID ou `base:<nome>`).
+  let buscaInicial = busca;
+  if (criatura) {
+    const nome = criatura.startsWith('base:')
+      ? criaturasBestiario.find((item) => item.nome === criatura.slice('base:'.length))?.nome
+      : criaturasCustom.find((item) => item.id === criatura)?.nome;
+    buscaInicial = nome ?? busca;
+  }
 
   return (
     <main className="pagina-dnd">
@@ -34,7 +43,7 @@ export default async function PaginaBestiario({
 
       {erro && <p className="aviso erro" role="alert">{erro}</p>}
 
-      <PainelBestiario criaturasCustom={criaturasCustom} admin={usuario.role === 'admin'} buscaInicial={busca} />
+      <PainelBestiario criaturasCustom={criaturasCustom} admin={usuario.role === 'admin'} buscaInicial={buscaInicial} />
     </main>
   );
 }

@@ -1,0 +1,191 @@
+/**
+ * Links dinâmicos dos textos das aventuras.
+ *
+ * Os links internos são gravados como URLs previsíveis (texto, imagem, NPC,
+ * criatura do bestiário e entidade da aventura). O texto visível do link é
+ * sempre o nome atual do destino, resolvido no servidor ao abrir o arquivo ou
+ * baixar o documento. Renomear um NPC, criatura, entidade ou arquivo atualiza
+ * todos os links sem reescrever o HTML salvo.
+ */
+
+export type TipoLinkInterno = 'texto' | 'imagem' | 'npc' | 'criatura' | 'entidade';
+export type TipoLinkAventura = TipoLinkInterno | 'externo';
+
+export type ItemLinkAventura = {
+  id: string;
+  title: string;
+  type: 'text' | 'image';
+};
+
+export type NpcLinkAventura = {
+  id: string;
+  name: string;
+  kind: string;
+};
+
+export type CriaturaLinkAventura = {
+  /** UUID das criaturas do administrador ou `base:<nome>` das criaturas padrão. */
+  id: string;
+  name: string;
+  category: string;
+};
+
+export type EntidadeLinkAventura = {
+  id: string;
+  name: string;
+  category: string;
+};
+
+/** Catálogo usado para montar, identificar e resolver os links dinâmicos. */
+export type CatalogoLinksAventura = {
+  items: ItemLinkAventura[];
+  npcs: NpcLinkAventura[];
+  creatures: CriaturaLinkAventura[];
+  entities: EntidadeLinkAventura[];
+};
+
+export type AlvoLinkAventura = {
+  tipo: TipoLinkInterno;
+  id: string;
+  nome: string;
+};
+
+export const rotulosTipoLink: Record<TipoLinkAventura, string> = {
+  texto: 'Texto',
+  imagem: 'Imagem',
+  npc: 'NPC',
+  criatura: 'Criatura',
+  entidade: 'Entidade',
+  externo: 'Externo',
+};
+
+export function catalogoLinksVazio(): CatalogoLinksAventura {
+  return { items: [], npcs: [], creatures: [], entities: [] };
+}
+
+/** Junta as criaturas padrão do bestiário (dados do frontend) às do banco. */
+export function juntarCriaturasBase(
+  catalogo: CatalogoLinksAventura,
+  base: readonly { nome: string; categoria: string }[],
+): CatalogoLinksAventura {
+  const ids = new Set(catalogo.creatures.map((criatura) => criatura.id));
+  const criaturasBase = base
+    .map((criatura) => ({
+      id: `base:${criatura.nome}`,
+      name: criatura.nome,
+      category: criatura.categoria,
+    }))
+    .filter((criatura) => !ids.has(criatura.id));
+  return { ...catalogo, creatures: [...criaturasBase, ...catalogo.creatures] };
+}
+
+/** URL interna estável usada nos links dinâmicos. */
+export function montarHrefLink(aventuraId: string, tipo: TipoLinkInterno, alvo: { id: string }): string {
+  switch (tipo) {
+    case 'texto':
+      return `/dnd/aventuras/${aventuraId}/itens/${alvo.id}?visualizar=1`;
+    case 'imagem':
+      return `/api/aventuras/${aventuraId}/itens/${alvo.id}/imagem`;
+    case 'npc':
+      return `/dnd/npcs/${alvo.id}`;
+    case 'criatura':
+      return `/dnd/bestiario?criatura=${encodeURIComponent(alvo.id)}`;
+    case 'entidade':
+      return `/dnd/aventuras/${aventuraId}/entidades#entidade-${alvo.id}`;
+  }
+}
+
+function decodificarAtributo(valor: string) {
+  return valor
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>');
+}
+
+function extrairHref(atributos: string) {
+  const resultado = /\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(atributos);
+  if (!resultado) return null;
+  const valor = resultado[2] ?? resultado[3] ?? resultado[4] ?? '';
+  return decodificarAtributo(valor);
+}
+
+/** Descobre o tipo e o alvo de um link interno a partir da URL gravada. */
+export function descreverLink(href: string, catalogo: CatalogoLinksAventura): AlvoLinkAventura | null {
+  if (!href || !href.startsWith('/')) return null;
+
+  let url: URL;
+  try {
+    url = new URL(href, 'http://interno.local');
+  } catch {
+    return null;
+  }
+
+  const partes = url.pathname.split('/').filter(Boolean);
+
+  if (partes[0] === 'dnd' && partes[1] === 'aventuras' && partes[3] === 'itens' && partes[4]) {
+    const item = catalogo.items.find((candidato) => candidato.id === partes[4]);
+    if (!item) return null;
+    return {
+      tipo: item.type === 'image' ? 'imagem' : 'texto',
+      id: item.id,
+      nome: item.title,
+    };
+  }
+
+  if (partes[0] === 'api' && partes[1] === 'aventuras' && partes[3] === 'itens' && partes[4]) {
+    const item = catalogo.items.find((candidato) => candidato.id === partes[4]);
+    if (!item || item.type !== 'image') return null;
+    return { tipo: 'imagem', id: item.id, nome: item.title };
+  }
+
+  if (partes[0] === 'dnd' && partes[1] === 'npcs' && partes[2]) {
+    const npc = catalogo.npcs.find((candidato) => candidato.id === partes[2]);
+    if (!npc) return null;
+    return { tipo: 'npc', id: npc.id, nome: npc.name };
+  }
+
+  if (partes[0] === 'dnd' && partes[1] === 'bestiario') {
+    const id = url.searchParams.get('criatura');
+    if (!id) return null;
+    const criatura = catalogo.creatures.find((candidato) => candidato.id === id);
+    if (!criatura) return null;
+    return { tipo: 'criatura', id: criatura.id, nome: criatura.name };
+  }
+
+  if (partes[0] === 'dnd' && partes[1] === 'aventuras' && partes[3] === 'entidades') {
+    const hash = url.hash.replace(/^#/, '');
+    if (!hash.startsWith('entidade-')) return null;
+    const id = hash.slice('entidade-'.length);
+    const entidade = catalogo.entities.find((candidato) => candidato.id === id);
+    if (!entidade) return null;
+    return { tipo: 'entidade', id: entidade.id, nome: entidade.name };
+  }
+
+  return null;
+}
+
+export function escaparHtml(valor: string) {
+  return valor
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * Reescreve o texto visível dos links dinâmicos com o nome atual do destino.
+ * Links externos, links quebrados e alvos excluídos mantêm o texto salvo.
+ */
+export function resolverLinksDinamicos(html: string, catalogo: CatalogoLinksAventura) {
+  if (!html) return html;
+  return html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (original, atributos: string) => {
+    const href = extrairHref(atributos);
+    if (!href) return original;
+    const alvo = descreverLink(href, catalogo);
+    if (!alvo) return original;
+    return `<a${atributos}>${escaparHtml(alvo.nome)}</a>`;
+  });
+}

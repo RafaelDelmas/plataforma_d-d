@@ -41,6 +41,16 @@ export class ControladorAventuras {
     return this.aventuras.obter(sessao.usuario.id, id);
   }
 
+  @Get(':id/links')
+  @Header('Cache-Control', 'no-store')
+  catalogoLinks(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.aventuras.catalogoLinks(
+      sessao.usuario.id,
+      id,
+      sessao.usuario.role === 'admin' || sessao.usuario.isMaster,
+    );
+  }
+
   @Patch(':id')
   @Header('Cache-Control', 'no-store')
   renomear(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: RenomearAventuraDto) {

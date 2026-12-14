@@ -12,7 +12,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { isUUID } from 'class-validator';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { aventuras, entidadesAventura, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, pastasTextoAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
+import { aventuras, criaturasBestiario, entidadesAventura, fichasNpc, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, pastasTextoAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
 import { ServicoS3 } from '../armazenamento/s3.service.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
 import { ITENS_CATALOGO_PADRAO } from './itens-padrao.js';
@@ -159,30 +159,8 @@ export class ServicoAventuras {
         pastasTexto.forEach((pasta, indice) => mapaPastasTexto.set(pasta.id, novasPastas[indice].id));
       }
 
-      // Textos: copia o HTML já sanitizado e reaponta os links internos para os novos ids.
-      const itens = await this.servicoBanco.banco
-        .select({
-          id: itensAventura.id,
-          pastaId: itensAventura.pastaId,
-          titulo: itensAventura.titulo,
-          conteudoHtml: itensAventura.conteudoHtml,
-        })
-        .from(itensAventura)
-        .where(and(eq(itensAventura.aventuraId, aventuraId), eq(itensAventura.tipo, 'text')));
-      const mapaItensTexto = new Map<string, string>();
-      if (itens.length > 0) {
-        for (const item of itens) mapaItensTexto.set(item.id, randomUUID());
-        await this.servicoBanco.banco.insert(itensAventura).values(itens.map((item) => ({
-          id: mapaItensTexto.get(item.id)!,
-          aventuraId: nova.id,
-          pastaId: item.pastaId ? mapaPastasTexto.get(item.pastaId) ?? null : null,
-          tipo: 'text',
-          titulo: item.titulo,
-          conteudoHtml: this.remapearLinksTexto(item.conteudoHtml, aventuraId, nova.id, mapaItensTexto),
-        })));
-      }
-
-      // Entidades: gera novos ids para que os mapas da cópia apontem para as entidades novas.
+      // Entidades: gera novos ids para que os textos e os mapas da cópia apontem
+      // para as entidades novas (inclusive os links `#entidade-...`).
       const entidades = await this.servicoBanco.banco
         .select({
           id: entidadesAventura.id,
@@ -212,6 +190,35 @@ export class ServicoAventuras {
         }));
         entidades.forEach((entidade, indice) => mapaEntidades.set(entidade.id, novasEntidades[indice].id));
         await this.servicoBanco.banco.insert(entidadesAventura).values(novasEntidades);
+      }
+
+      // Textos: copia o HTML já sanitizado e reaponta os links internos para os novos ids.
+      const itens = await this.servicoBanco.banco
+        .select({
+          id: itensAventura.id,
+          pastaId: itensAventura.pastaId,
+          titulo: itensAventura.titulo,
+          conteudoHtml: itensAventura.conteudoHtml,
+        })
+        .from(itensAventura)
+        .where(and(eq(itensAventura.aventuraId, aventuraId), eq(itensAventura.tipo, 'text')));
+      const mapaItensTexto = new Map<string, string>();
+      if (itens.length > 0) {
+        for (const item of itens) mapaItensTexto.set(item.id, randomUUID());
+        await this.servicoBanco.banco.insert(itensAventura).values(itens.map((item) => ({
+          id: mapaItensTexto.get(item.id)!,
+          aventuraId: nova.id,
+          pastaId: item.pastaId ? mapaPastasTexto.get(item.pastaId) ?? null : null,
+          tipo: 'text',
+          titulo: item.titulo,
+          conteudoHtml: this.remapearLinksTexto(
+            item.conteudoHtml,
+            aventuraId,
+            nova.id,
+            mapaItensTexto,
+            mapaEntidades,
+          ),
+        })));
       }
 
       // NPCs: reusa as fichas da biblioteca do mestre, só recria o vínculo com a nova aventura.
@@ -307,6 +314,53 @@ export class ServicoAventuras {
       folders: pastas,
       items: itens,
     };
+  }
+
+  /**
+   * Catálogo enxuto dos links dinâmicos do editor de texto: arquivos da
+   * aventura, entidades, NPCs do mestre e criaturas do bestiário.
+   */
+  async catalogoLinks(usuarioId: string, aventuraId: string, podeMestre: boolean) {
+    await this.exigirDono(usuarioId, aventuraId);
+    const { banco } = this.servicoBanco;
+
+    const [items, entities, npcs, creatures] = await Promise.all([
+      banco
+        .select({
+          id: itensAventura.id,
+          title: itensAventura.titulo,
+          type: itensAventura.tipo,
+        })
+        .from(itensAventura)
+        .where(eq(itensAventura.aventuraId, aventuraId))
+        .orderBy(itensAventura.titulo),
+      banco
+        .select({
+          id: entidadesAventura.id,
+          name: entidadesAventura.nome,
+          category: entidadesAventura.categoria,
+        })
+        .from(entidadesAventura)
+        .where(eq(entidadesAventura.aventuraId, aventuraId))
+        .orderBy(entidadesAventura.nome),
+      podeMestre
+        ? banco
+            .select({ id: fichasNpc.id, name: fichasNpc.nome, kind: fichasNpc.tipo })
+            .from(fichasNpc)
+            .where(eq(fichasNpc.usuarioId, usuarioId))
+            .orderBy(fichasNpc.nome)
+        : Promise.resolve([]),
+      banco
+        .select({
+          id: criaturasBestiario.id,
+          name: criaturasBestiario.nome,
+          category: criaturasBestiario.categoria,
+        })
+        .from(criaturasBestiario)
+        .orderBy(criaturasBestiario.nome),
+    ]);
+
+    return { items, entities, npcs, creatures };
   }
 
   async renomear(usuarioId: string, aventuraId: string, dados: RenomearAventuraDto) {
@@ -884,21 +938,36 @@ export class ServicoAventuras {
     if (!pasta) throw new NotFoundException('Pasta não encontrada.');
   }
 
-  /** Reaponta links internos entre textos da aventura para os ids da cópia. */
+  /**
+   * Reaponta links internos (textos, imagens e entidades) para os ids da cópia.
+   * NPCs e criaturas do bestiário são globais e não precisam ser remapeados.
+   */
   private remapearLinksTexto(
     html: string | null,
     aventuraOrigemId: string,
     aventuraDestinoId: string,
     mapaItens: Map<string, string>,
+    mapaEntidades: Map<string, string>,
   ) {
     if (!html) return html;
     const origem = aventuraOrigemId.toLowerCase();
-    return html.replace(
-      /\/dnd\/aventuras\/([0-9a-f-]{36})\/itens\/([0-9a-f-]{36})/gi,
-      (original, aventura: string, item: string) => {
+
+    const comItens = html.replace(
+      /(\/dnd\/aventuras\/|\/api\/aventuras\/)([0-9a-f-]{36})(\/itens\/)([0-9a-f-]{36})/gi,
+      (original, inicio: string, aventura: string, meio: string, item: string) => {
         if (aventura.toLowerCase() !== origem) return original;
         const novoId = mapaItens.get(item.toLowerCase());
-        return novoId ? `/dnd/aventuras/${aventuraDestinoId}/itens/${novoId}` : original;
+        if (!novoId) return original;
+        return `${inicio}${aventuraDestinoId}${meio}${novoId}`;
+      },
+    );
+
+    return comItens.replace(
+      new RegExp(`/dnd/aventuras/${aventuraOrigemId}/entidades#entidade-([0-9a-f-]{36})`, 'gi'),
+      (original, entidadeId: string) => {
+        const novoId = mapaEntidades.get(entidadeId.toLowerCase());
+        if (!novoId) return original;
+        return `/dnd/aventuras/${aventuraDestinoId}/entidades#entidade-${novoId}`;
       },
     );
   }
