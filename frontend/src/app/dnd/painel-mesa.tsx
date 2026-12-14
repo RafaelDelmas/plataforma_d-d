@@ -44,11 +44,13 @@ type Props = {
   sessaoId: string;
   usuarioId: string;
   isOwner: boolean;
+  /** Admin ou isMaster: controla a vida de todos os participantes. */
+  mestre?: boolean;
   board: LinhaMesa[];
   xp: MapaXp | null;
 };
 
-export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
+export function PainelMesa({ sessaoId, usuarioId, isOwner, mestre = false, board, xp }: Props) {
   const socket = useSocketMesa();
   const [linhas, setLinhas] = useState(board);
   const [textos, setTextos] = useState<Record<string, string>>({});
@@ -125,7 +127,7 @@ export function PainelMesa({ sessaoId, usuarioId, isOwner, board, xp }: Props) {
       )}
       {linhas.map((linha) => {
         const semFolha = linha.maximum <= 0;
-        const podeVida = isOwner || linha.userId === usuarioId;
+        const podeVida = isOwner || mestre || linha.userId === usuarioId;
         const podeCondicionar = isOwner;
         const percentual = semFolha ? 0 : Math.min(100, Math.max(0, Math.round((linha.current / linha.maximum) * 100)));
         const ajusteBruto = ajustes[linha.userId] ?? '5';

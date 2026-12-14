@@ -255,6 +255,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
             sessaoId={sessao.id}
             usuarioId={usuario.id}
             isOwner={sessao.isOwner}
+            mestre={usuario.role === 'admin' || usuario.isMaster}
             board={sessao.board}
             xp={sessao.xp}
           />
