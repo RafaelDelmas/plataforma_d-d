@@ -358,6 +358,8 @@ docker compose up -d backend frontend
 
 O NestJS importa `ModuloTempoReal` por padrão; defina `SOCKET_IO_HABILITADO=false` para desligar. Não há processo, porta ou migração adicional. O `.env` da raiz e o `.env.example` trazem `true` porque a mesa ao vivo depende disso. O frontend usa `socket.io-client` em `dnd/tempo-real/conexao.ts`.
 
+Como fallback, o componente `dnd/atualizacao-periodica.tsx` faz `router.refresh()` a cada **4 segundos** enquanto o socket não estiver conectado. Ele é montado na página da sessão (enquanto não estiver `finished`) e em `/dnd/minha-ficha` quando há sessão ao vivo, mantendo vida, condições, XP, iniciativa, rolagens, chat, notas, galeria, projeção, cronômetro e mapa de combate atualizados mesmo sem Socket.IO. Com o socket conectado, o polling fica desligado.
+
 | Configuração | Como usar |
 | --- | --- |
 | `SOCKET_IO_HABILITADO` | Habilitado por padrão. Defina `false` em `backend/.env` (ou no `.env` da raiz/Compose) para desligar. Reinicie o backend para carregar a mudança. |

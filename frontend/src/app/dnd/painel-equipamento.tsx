@@ -49,6 +49,11 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
   const [lista, setLista] = useState<ItemInventario[]>(normalizarInventario(itens));
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
+    setLista(normalizarInventario(itens));
+  }, [itens]);
+
+  useEffect(() => {
     if (!socket || !sessaoId) return;
     const aoAtualizar = (evento: EventoInventario) => {
       if (evento.sessaoId !== sessaoId) return;

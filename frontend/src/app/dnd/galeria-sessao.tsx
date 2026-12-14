@@ -41,6 +41,16 @@ export function GaleriaSessao({ sessaoId, isOwner, imagens, projecao }: Props) {
   const campoArquivo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
+    setLista(imagens);
+  }, [imagens]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
+    setAtual(projecao);
+  }, [projecao]);
+
+  useEffect(() => {
     if (!socket) return;
     const aoGaleria = (evento: EventoGaleria) => {
       if (evento.sessaoId === sessaoId) setLista(evento.images);

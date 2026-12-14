@@ -11,6 +11,7 @@ import { ListaPoderesFicha } from '../lista-poderes-ficha';
 import { PainelEquipamento } from '../painel-equipamento';
 import { PainelInventario } from '../painel-inventario';
 import { PainelVida } from '../painel-vida';
+import { AtualizacaoPeriodica } from '../atualizacao-periodica';
 import { SanfonasFicha } from '../sanfonas-ficha';
 import {
   atributos,
@@ -109,6 +110,7 @@ export default async function PaginaMinhaFicha() {
 
   return (
     <main className="pagina-dnd">
+      <AtualizacaoPeriodica ativo={Boolean(sessaoAoVivo)} intervalo={4000} />
       <header className="cabecalho-ficha">
         <span className="retrato-ficha"><MarcaDado /></span>
         <div className="identidade-ficha">

@@ -16,6 +16,7 @@ import { PainelCronometro } from '../../painel-cronometro';
 import { PainelMesa } from '../../painel-mesa';
 import { PainelRolagens } from '../../painel-rolagens';
 import { StatusTempoReal } from '../../status-tempo-real';
+import { AtualizacaoPeriodica } from '../../atualizacao-periodica';
 
 export const metadata: Metadata = { title: 'Sessão | D&D' };
 
@@ -132,6 +133,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
 
   return (
     <main className={`pagina-dnd ${sessao.isOwner ? 'pagina-sessao-mestre' : 'pagina-sessao-jogador'}`}>
+      <AtualizacaoPeriodica ativo={sessao.status !== 'finished'} intervalo={4000} />
       <header className={`cabecalho-ficha cabecalho-sessao ${sessao.status}`}>
         <div className="identidade-ficha">
           <p className="rotulo-dnd">Sessão</p>
