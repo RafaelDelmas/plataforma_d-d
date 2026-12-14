@@ -63,8 +63,8 @@ export default async function PaginaArquivoAventura({
         <h1>{item.title}</h1>
         <p className="introducao-dnd">
           Use a barra de formatação para títulos, listas, ênfases e links. O botão <strong>Link</strong> permite
-          apontar para outro texto, imagem, NPC, criatura ou entidade. Links internos mostram sempre o nome
-          atual do destino: se um NPC ou criatura for renomeado, o texto do link acompanha. Alterne para
+          apontar para outro texto, imagem, mapa, NPC, criatura ou entidade. Links internos mostram sempre
+          o nome atual do destino: se um NPC, mapa ou criatura for renomeado, o texto do link acompanha. Alterne para
           <strong>Visualizar</strong> para abrir os links e conferir o resultado.
         </p>
       </header>

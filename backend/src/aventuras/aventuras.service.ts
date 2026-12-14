@@ -192,6 +192,15 @@ export class ServicoAventuras {
         await this.servicoBanco.banco.insert(entidadesAventura).values(novasEntidades);
       }
 
+      // Mapas: os ids novos são gerados antes dos textos para que os links
+      // `/mapas/{id}` da cópia apontem para os mapas novos.
+      const mapasOrigem = await this.servicoBanco.banco
+        .select({ id: mapasAventura.id })
+        .from(mapasAventura)
+        .where(eq(mapasAventura.aventuraId, aventuraId));
+      const mapaMapas = new Map<string, string>();
+      for (const mapa of mapasOrigem) mapaMapas.set(mapa.id, randomUUID());
+
       // Textos: copia o HTML já sanitizado e reaponta os links internos para os novos ids.
       const itens = await this.servicoBanco.banco
         .select({
@@ -217,6 +226,7 @@ export class ServicoAventuras {
             nova.id,
             mapaItensTexto,
             mapaEntidades,
+            mapaMapas,
           ),
         })));
       }
@@ -264,7 +274,7 @@ export class ServicoAventuras {
         await this.servicoBanco.banco.insert(itensCatalogoAventura).values(novosItens);
       }
 
-      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaEntidades, mapaItens, mapaItensTexto);
+      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaMapas, mapaEntidades, mapaItens, mapaItensTexto);
 
       return {
         ...nova,
@@ -318,13 +328,13 @@ export class ServicoAventuras {
 
   /**
    * Catálogo enxuto dos links dinâmicos do editor de texto: arquivos da
-   * aventura, entidades, NPCs do mestre e criaturas do bestiário.
+   * aventura, mapas, entidades, NPCs do mestre e criaturas do bestiário.
    */
   async catalogoLinks(usuarioId: string, aventuraId: string, podeMestre: boolean) {
     await this.exigirDono(usuarioId, aventuraId);
     const { banco } = this.servicoBanco;
 
-    const [items, entities, npcs, creatures] = await Promise.all([
+    const [items, maps, entities, npcs, creatures] = await Promise.all([
       banco
         .select({
           id: itensAventura.id,
@@ -334,6 +344,11 @@ export class ServicoAventuras {
         .from(itensAventura)
         .where(eq(itensAventura.aventuraId, aventuraId))
         .orderBy(itensAventura.titulo),
+      banco
+        .select({ id: mapasAventura.id, name: mapasAventura.nome })
+        .from(mapasAventura)
+        .where(eq(mapasAventura.aventuraId, aventuraId))
+        .orderBy(mapasAventura.nome),
       banco
         .select({
           id: entidadesAventura.id,
@@ -360,7 +375,7 @@ export class ServicoAventuras {
         .orderBy(criaturasBestiario.nome),
     ]);
 
-    return { items, entities, npcs, creatures };
+    return { items, maps, entities, npcs, creatures };
   }
 
   async renomear(usuarioId: string, aventuraId: string, dados: RenomearAventuraDto) {
@@ -805,6 +820,7 @@ export class ServicoAventuras {
   private async duplicarMapas(
     aventuraOrigemId: string,
     aventuraDestinoId: string,
+    mapaIds: Map<string, string>,
     mapaEntidades: Map<string, string>,
     mapaItens: Map<string, string>,
     mapaTextos: Map<string, string>,
@@ -840,8 +856,10 @@ export class ServicoAventuras {
       .where(eq(mapasAventura.aventuraId, aventuraOrigemId));
     if (mapas.length === 0) return 0;
 
-    const mapaIds = new Map<string, string>();
-    for (const mapa of mapas) mapaIds.set(mapa.id, randomUUID());
+    // Os ids novos já foram gerados em `duplicar` para remapear os links dos textos.
+    for (const mapa of mapas) {
+      if (!mapaIds.has(mapa.id)) mapaIds.set(mapa.id, randomUUID());
+    }
 
     const tamanhos = new Map<string, number>();
     const contagens = new Map<string, number>();
@@ -939,8 +957,8 @@ export class ServicoAventuras {
   }
 
   /**
-   * Reaponta links internos (textos, imagens e entidades) para os ids da cópia.
-   * NPCs e criaturas do bestiário são globais e não precisam ser remapeados.
+   * Reaponta links internos (textos, imagens, mapas e entidades) para os ids da
+   * cópia. NPCs e criaturas do bestiário são globais e não precisam ser remapeados.
    */
   private remapearLinksTexto(
     html: string | null,
@@ -948,6 +966,7 @@ export class ServicoAventuras {
     aventuraDestinoId: string,
     mapaItens: Map<string, string>,
     mapaEntidades: Map<string, string>,
+    mapaMapas: Map<string, string>,
   ) {
     if (!html) return html;
     const origem = aventuraOrigemId.toLowerCase();
@@ -962,7 +981,17 @@ export class ServicoAventuras {
       },
     );
 
-    return comItens.replace(
+    const comMapas = comItens.replace(
+      /(\/dnd\/aventuras\/)([0-9a-f-]{36})(\/mapas\/)([0-9a-f-]{36})/gi,
+      (original, inicio: string, aventura: string, meio: string, mapa: string) => {
+        if (aventura.toLowerCase() !== origem) return original;
+        const novoId = mapaMapas.get(mapa.toLowerCase());
+        if (!novoId) return original;
+        return `${inicio}${aventuraDestinoId}${meio}${novoId}`;
+      },
+    );
+
+    return comMapas.replace(
       new RegExp(`/dnd/aventuras/${aventuraOrigemId}/entidades#entidade-([0-9a-f-]{36})`, 'gi'),
       (original, entidadeId: string) => {
         const novoId = mapaEntidades.get(entidadeId.toLowerCase());

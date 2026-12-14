@@ -1,20 +1,25 @@
 /**
  * Links dinâmicos dos textos das aventuras.
  *
- * Os links internos são gravados como URLs previsíveis (texto, imagem, NPC,
- * criatura do bestiário e entidade da aventura). O texto visível do link é
- * sempre o nome atual do destino, resolvido no servidor ao abrir o arquivo ou
- * baixar o documento. Renomear um NPC, criatura, entidade ou arquivo atualiza
- * todos os links sem reescrever o HTML salvo.
+ * Os links internos são gravados como URLs previsíveis (texto, imagem, mapa,
+ * NPC, criatura do bestiário e entidade da aventura). O texto visível do link
+ * é sempre o nome atual do destino, resolvido no servidor ao abrir o arquivo
+ * ou baixar o documento. Renomear um NPC, criatura, entidade, mapa ou arquivo
+ * atualiza todos os links sem reescrever o HTML salvo.
  */
 
-export type TipoLinkInterno = 'texto' | 'imagem' | 'npc' | 'criatura' | 'entidade';
+export type TipoLinkInterno = 'texto' | 'imagem' | 'mapa' | 'npc' | 'criatura' | 'entidade';
 export type TipoLinkAventura = TipoLinkInterno | 'externo';
 
 export type ItemLinkAventura = {
   id: string;
   title: string;
   type: 'text' | 'image';
+};
+
+export type MapaLinkAventura = {
+  id: string;
+  name: string;
 };
 
 export type NpcLinkAventura = {
@@ -39,6 +44,7 @@ export type EntidadeLinkAventura = {
 /** Catálogo usado para montar, identificar e resolver os links dinâmicos. */
 export type CatalogoLinksAventura = {
   items: ItemLinkAventura[];
+  maps: MapaLinkAventura[];
   npcs: NpcLinkAventura[];
   creatures: CriaturaLinkAventura[];
   entities: EntidadeLinkAventura[];
@@ -53,6 +59,7 @@ export type AlvoLinkAventura = {
 export const rotulosTipoLink: Record<TipoLinkAventura, string> = {
   texto: 'Texto',
   imagem: 'Imagem',
+  mapa: 'Mapa',
   npc: 'NPC',
   criatura: 'Criatura',
   entidade: 'Entidade',
@@ -60,15 +67,23 @@ export const rotulosTipoLink: Record<TipoLinkAventura, string> = {
 };
 
 export function catalogoLinksVazio(): CatalogoLinksAventura {
-  return { items: [], npcs: [], creatures: [], entities: [] };
+  return { items: [], maps: [], npcs: [], creatures: [], entities: [] };
 }
 
 /** Junta as criaturas padrão do bestiário (dados do frontend) às do banco. */
 export function juntarCriaturasBase(
-  catalogo: CatalogoLinksAventura,
+  catalogo: Partial<CatalogoLinksAventura> | null | undefined,
   base: readonly { nome: string; categoria: string }[],
 ): CatalogoLinksAventura {
-  const ids = new Set(catalogo.creatures.map((criatura) => criatura.id));
+  // Respostas de versões antigas da API podem não trazer todos os campos.
+  const seguro: CatalogoLinksAventura = {
+    items: catalogo?.items ?? [],
+    maps: catalogo?.maps ?? [],
+    npcs: catalogo?.npcs ?? [],
+    creatures: catalogo?.creatures ?? [],
+    entities: catalogo?.entities ?? [],
+  };
+  const ids = new Set(seguro.creatures.map((criatura) => criatura.id));
   const criaturasBase = base
     .map((criatura) => ({
       id: `base:${criatura.nome}`,
@@ -76,7 +91,7 @@ export function juntarCriaturasBase(
       category: criatura.categoria,
     }))
     .filter((criatura) => !ids.has(criatura.id));
-  return { ...catalogo, creatures: [...criaturasBase, ...catalogo.creatures] };
+  return { ...seguro, creatures: [...criaturasBase, ...seguro.creatures] };
 }
 
 /** URL interna estável usada nos links dinâmicos. */
@@ -86,6 +101,8 @@ export function montarHrefLink(aventuraId: string, tipo: TipoLinkInterno, alvo: 
       return `/dnd/aventuras/${aventuraId}/itens/${alvo.id}?visualizar=1`;
     case 'imagem':
       return `/api/aventuras/${aventuraId}/itens/${alvo.id}/imagem`;
+    case 'mapa':
+      return `/dnd/aventuras/${aventuraId}/mapas/${alvo.id}`;
     case 'npc':
       return `/dnd/npcs/${alvo.id}`;
     case 'criatura':
@@ -138,6 +155,12 @@ export function descreverLink(href: string, catalogo: CatalogoLinksAventura): Al
     const item = catalogo.items.find((candidato) => candidato.id === partes[4]);
     if (!item || item.type !== 'image') return null;
     return { tipo: 'imagem', id: item.id, nome: item.title };
+  }
+
+  if (partes[0] === 'dnd' && partes[1] === 'aventuras' && partes[3] === 'mapas' && partes[4]) {
+    const mapa = catalogo.maps.find((candidato) => candidato.id === partes[4]);
+    if (!mapa) return null;
+    return { tipo: 'mapa', id: mapa.id, nome: mapa.name };
   }
 
   if (partes[0] === 'dnd' && partes[1] === 'npcs' && partes[2]) {

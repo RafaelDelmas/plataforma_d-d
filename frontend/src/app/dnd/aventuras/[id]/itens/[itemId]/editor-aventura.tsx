@@ -201,6 +201,10 @@ export function EditorAventura({
       );
       return item ? { tipo, id: item.id, nome: item.title } : null;
     }
+    if (tipo === 'mapa') {
+      const mapa = catalogo.maps.find((candidato) => candidato.id === id);
+      return mapa ? { tipo, id: mapa.id, nome: mapa.name } : null;
+    }
     if (tipo === 'npc') {
       const npc = catalogo.npcs.find((candidato) => candidato.id === id);
       return npc ? { tipo, id: npc.id, nome: npc.name } : null;
@@ -385,8 +389,8 @@ export function EditorAventura({
               </div>
 
               <p className="dica-link">
-                Links internos exibem o nome atual do destino. Renomear um NPC, criatura, entidade ou
-                arquivo atualiza o texto do link automaticamente.
+                Links internos exibem o nome atual do destino. Renomear um NPC, criatura, entidade,
+                mapa ou arquivo atualiza o texto do link automaticamente.
               </p>
 
               <div className="chips-categoria" role="group" aria-label="Tipo de link">
@@ -395,6 +399,9 @@ export function EditorAventura({
                 </button>
                 <button type="button" aria-pressed={tipoLink === 'imagem'} onClick={() => trocarTipoLink('imagem')}>
                   🖼️ Imagem
+                </button>
+                <button type="button" aria-pressed={tipoLink === 'mapa'} onClick={() => trocarTipoLink('mapa')}>
+                  🗺️ Mapa
                 </button>
                 {podeMestre && (
                   <button type="button" aria-pressed={tipoLink === 'npc'} onClick={() => trocarTipoLink('npc')}>
@@ -420,6 +427,16 @@ export function EditorAventura({
                       <option value="">Escolha o destino…</option>
                       {(tipoLink === 'texto' ? itensTextos : itensImagens).map((item) => (
                         <option key={item.id} value={item.id}>{item.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : tipoLink === 'mapa' ? (
+                  <label className="campo">
+                    <span>Mapa da aventura</span>
+                    <select value={alvoLink} onChange={(evento) => setAlvoLink(evento.target.value)}>
+                      <option value="">Escolha o destino…</option>
+                      {catalogo.maps.map((mapa) => (
+                        <option key={mapa.id} value={mapa.id}>{mapa.name}</option>
                       ))}
                     </select>
                   </label>
@@ -509,6 +526,12 @@ export function EditorAventura({
               )}
               {tipoLink === 'imagem' && itensImagens.length === 0 && (
                 <p className="dica-link">Nenhuma imagem nesta aventura.</p>
+              )}
+              {tipoLink === 'mapa' && catalogo.maps.length === 0 && (
+                <p className="dica-link">
+                  Nenhum mapa nesta aventura.{' '}
+                  <Link href={`/dnd/aventuras/${aventuraId}/mapas`}>Abrir mapas da aventura</Link>.
+                </p>
               )}
               {tipoLink === 'npc' && catalogo.npcs.length === 0 && (
                 <p className="dica-link">
