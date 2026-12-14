@@ -143,6 +143,7 @@ const SECOES_EDICAO = [
   'acoes',
   'talentos',
   'idiomas',
+  'moedas',
   'inventario',
   'historia',
   'anotacoes',
@@ -168,7 +169,9 @@ export function FormularioFicha({
   const proficiencia = bonusProficiencia(ficha.level);
   const defesasTotais = calcularDefesas(ficha);
   const listaPericias = [...pericias, ...periciasCustom];
-  const poderesComLimite = ficha.powers.filter((poder) => poder.uses.trim().length > 0).length;
+  const poderesComLimite = ficha.powers.filter(
+    (poder) => poder.uses.trim().length > 0 || poder.usesMax !== null,
+  ).length;
   const acoesRegistradas = ficha.actions.filter((acao) => acao.name.trim() || acao.description.trim()).length;
   const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
   const periciasPontuadas = listaPericias.filter((pericia) => valorPericia(ficha, pericia.chave) !== 0).length;
@@ -235,7 +238,14 @@ export function FormularioFicha({
   function adicionarPoder() {
     setFicha((atual) => ({
       ...atual,
-      powers: [...atual.powers, { name: '', description: '', level: null, uses: '' }],
+      powers: [...atual.powers, { name: '', description: '', level: null, uses: '', usesMax: null, usesLeft: null }],
+    }));
+  }
+
+  function atualizarMoeda(campo: 'gold' | 'silver', valor: string) {
+    setFicha((atual) => ({
+      ...atual,
+      coins: { ...atual.coins, [campo]: paraInteiro(valor, 0, 99_999_999, 0) },
     }));
   }
 
@@ -642,9 +652,24 @@ export function FormularioFicha({
                       }}
                     />
                   </label>
+                  <label className="campo campo-estreito">
+                    <span>Usos por descanso (nº)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={poder.usesMax ?? ''}
+                      placeholder="—"
+                      onChange={(evento) => {
+                        const valorDigitado = evento.target.value.trim();
+                        const maximo = valorDigitado === '' ? null : paraInteiro(valorDigitado, 1, 99, 1);
+                        atualizarPoder(indice, { usesMax: maximo, usesLeft: maximo });
+                      }}
+                    />
+                  </label>
                 </div>
                 <label className="campo">
-                  <span>Limite de uso (opcional)</span>
+                  <span>Limite de uso (descrição opcional)</span>
                   <input
                     value={poder.uses}
                     maxLength={120}
@@ -652,6 +677,10 @@ export function FormularioFicha({
                     onChange={(evento) => atualizarPoder(indice, { uses: evento.target.value })}
                   />
                 </label>
+                <p className="ajuda-campo">
+                  Preencha “Usos por descanso (nº)” para controlar o limite durante a sessão: o jogador
+                  registra cada uso na Edição rápida e o descanso do mestre restaura tudo.
+                </p>
                 <label className="campo">
                   <span>Descrição</span>
                   <textarea
@@ -818,6 +847,41 @@ export function FormularioFicha({
       </SecaoFormulario>
 
       <SecaoFormulario
+        id="moedas"
+        titulo="Moedas"
+        resumo={`${(ficha.coins?.gold ?? 0).toLocaleString('pt-BR')} PO · ${(ficha.coins?.silver ?? 0).toLocaleString('pt-BR')} PP`}
+        aberta={secoesAbertas.includes('moedas')}
+        onToggle={() => alternarSecao('moedas')}
+      >
+        <p className="descricao-secao">
+          Apenas peças de ouro (PO) e prata (PP). Durante a sessão, o jogador também edita as moedas
+          direto na ficha (e na Edição rápida), sem aprovação.
+        </p>
+        <div className="grade-campos">
+          <label className="campo campo-estreito">
+            <span>🪙 Peças de ouro (PO)</span>
+            <input
+              type="number"
+              min={0}
+              max={99999999}
+              value={ficha.coins?.gold ?? 0}
+              onChange={(evento) => atualizarMoeda('gold', evento.target.value)}
+            />
+          </label>
+          <label className="campo campo-estreito">
+            <span>🥈 Peças de prata (PP)</span>
+            <input
+              type="number"
+              min={0}
+              max={99999999}
+              value={ficha.coins?.silver ?? 0}
+              onChange={(evento) => atualizarMoeda('silver', evento.target.value)}
+            />
+          </label>
+        </div>
+      </SecaoFormulario>
+
+      <SecaoFormulario
         id="inventario"
         titulo="Itens e equipamento"
         resumo={`${ficha.inventory.length} ${ficha.inventory.length === 1 ? 'item' : 'itens'} · ${itensEquipados} equipados`}
@@ -825,7 +889,7 @@ export function FormularioFicha({
         onToggle={() => alternarSecao('inventario')}
       >
         <p className="descricao-secao">
-          Armas, armaduras, escudos, poções, moedas e itens quaisquer. Durante a sessão, o inventário
+          Armas, armaduras, escudos, poções e itens quaisquer. Durante a sessão, o inventário
           também pode ser alterado direto na ficha, sem aprovação.
         </p>
         {ficha.inventory.length === 0 ? (

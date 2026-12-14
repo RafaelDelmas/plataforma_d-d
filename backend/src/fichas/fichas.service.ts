@@ -110,6 +110,61 @@ export class ServicoFichas {
     return this.gravarInventario(usuarioId, inventario, usuarioId);
   }
 
+  /** Moedas do jogador (ouro e prata): edição direta durante a sessão, sem aprovação. */
+  async salvarMoedasPropria(usuarioId: string, moedas: { gold: number; silver: number }) {
+    await this.exigirEdicao(usuarioId);
+    const linha = await this.buscar(usuarioId);
+    const base = linha?.conteudo ?? normalizarConteudo({});
+    const conteudo = normalizarConteudo(
+      { ...base, coins: moedas },
+      await this.chavesPericiasCustom(),
+    );
+    const agora = new Date();
+    if (linha) {
+      // Moedas são estado de jogo: não mexem na edição pendente da ficha.
+      await this.servicoBanco.banco
+        .update(fichas)
+        .set({ conteudo, atualizadoEm: agora })
+        .where(eq(fichas.usuarioId, usuarioId));
+    } else {
+      await this.servicoBanco.banco.insert(fichas).values({ usuarioId, conteudo });
+    }
+    return { coins: conteudo.coins, updatedAt: agora };
+  }
+
+  /**
+   * Registra o uso (delta -1) ou a devolução (delta +1) de um uso de uma
+   * magia/poder com limite controlado. Vale só durante a sessão ativa.
+   */
+  async ajustarUsoPoder(usuarioId: string, indice: number, delta: number) {
+    await this.exigirEdicao(usuarioId);
+    const linha = await this.buscar(usuarioId);
+    if (!linha) throw new NotFoundException('Ficha não encontrada.');
+    const conteudo = normalizarConteudo(linha.conteudo, await this.chavesPericiasCustom());
+    if (!Number.isInteger(indice) || indice < 0 || indice >= conteudo.powers.length) {
+      throw new NotFoundException('Magia ou poder não encontrado.');
+    }
+    const poder = conteudo.powers[indice];
+    if (poder.usesMax === null || poder.usesLeft === null) {
+      throw new ConflictException('Este poder não tem limite de usos registrado.');
+    }
+    if (delta < 0 && poder.usesLeft <= 0) {
+      throw new ConflictException('Todos os usos deste poder já foram gastos.');
+    }
+    const usesLeft = Math.min(Math.max(poder.usesLeft + delta, 0), poder.usesMax);
+    const atualizado = { ...poder, usesLeft };
+    const novoConteudo = {
+      ...conteudo,
+      powers: conteudo.powers.map((outro, posicao) => (posicao === indice ? atualizado : outro)),
+    };
+    const agora = new Date();
+    await this.servicoBanco.banco
+      .update(fichas)
+      .set({ conteudo: novoConteudo, atualizadoEm: agora })
+      .where(eq(fichas.usuarioId, usuarioId));
+    return { index: indice, power: atualizado, updatedAt: agora };
+  }
+
   /** Inventário aplicado pelo mestre (admin grava a qualquer momento). */
   async salvarInventarioDeUsuario(
     usuarioId: string,

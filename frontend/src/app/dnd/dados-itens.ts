@@ -50,11 +50,13 @@ export const categoriasItem: { chave: CategoriaItem; nome: string; icone: string
   { chave: 'pocao', nome: 'Poções', icone: '🧪' },
   { chave: 'equipamento', nome: 'Itens gerais', icone: '🎒' },
   { chave: 'tesouro', nome: 'Tesouros', icone: '💎' },
-  { chave: 'moeda', nome: 'Moedas', icone: '🪙' },
   { chave: 'outro', nome: 'Outros', icone: '📦' },
 ];
 
+/** Moedas ficam numa seção própria da ficha (ouro e prata); itens antigos com
+ * categoria `moeda` continuam sendo exibidos com este rótulo legado. */
 export function nomeCategoriaItem(categoria: string) {
+  if (categoria === 'moeda') return 'Moedas (antigo)';
   return categoriasItem.find((item) => item.chave === categoria)?.nome ?? categoria;
 }
 
@@ -126,11 +128,4 @@ export function itensPorCategoria(itens: ItemInventario[]) {
     grupo.itens.push(item);
   }
   return grupos;
-}
-
-/** Soma as linhas marcadas como moeda (quantidade total). */
-export function totalMoedas(itens: ItemInventario[]) {
-  return itens
-    .filter((item) => item.category === 'moeda')
-    .reduce((total, item) => total + item.quantity, 0);
 }

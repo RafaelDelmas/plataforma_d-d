@@ -18,7 +18,17 @@ export type ConteudoFicha = {
   speed: number;
   savingThrows: ChaveAtributo[];
   skills: { key: string; value: number }[];
-  powers: { name: string; description: string; level: number | null; uses: string }[];
+  powers: {
+    name: string;
+    description: string;
+    level: number | null;
+    /** Texto livre que descreve o limite (ex.: "1/dia"). */
+    uses: string;
+    /** Usos por descanso; null quando o poder não tem limite controlado. */
+    usesMax: number | null;
+    /** Usos restantes; o descanso do mestre restaura para `usesMax`. */
+    usesLeft: number | null;
+  }[];
   /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
   actions: { name: string; description: string }[];
   /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
@@ -26,11 +36,15 @@ export type ConteudoFicha = {
   fightingStyles: string[];
   advantages: string[];
   languages: string[];
-  /** Armas, armaduras, poções, moedas e itens quaisquer do personagem. */
+  /** Armas, armaduras, poções e itens quaisquer do personagem. */
   inventory: ItemInventario[];
+  /** Moedas do personagem: apenas peças de ouro e prata. */
+  coins: Moedas;
   history: string;
   notes: string;
 };
+
+export type Moedas = { gold: number; silver: number };
 
 export type ResumoFicha = {
   userId: string;
@@ -392,9 +406,24 @@ export function conteudoPadrao(): ConteudoFicha {
     advantages: [],
     languages: [],
     inventory: [],
+    coins: { gold: 0, silver: 0 },
     history: '',
     notes: '',
   };
+}
+
+/** Normaliza os usos controlados de um poder (máximo e restantes). */
+export function normalizarUsosPoder(poder: { usesMax?: unknown; usesLeft?: unknown }) {
+  const brutoMax = poder.usesMax === null || poder.usesMax === undefined || poder.usesMax === ''
+    ? NaN
+    : Number(poder.usesMax);
+  const usesMax = Number.isFinite(brutoMax) && brutoMax >= 1 ? Math.min(Math.trunc(brutoMax), 99) : null;
+  if (usesMax === null) return { usesMax: null, usesLeft: null };
+  const brutoLeft = poder.usesLeft === null || poder.usesLeft === undefined || poder.usesLeft === ''
+    ? NaN
+    : Number(poder.usesLeft);
+  const usesLeft = Number.isFinite(brutoLeft) ? Math.min(Math.max(Math.trunc(brutoLeft), 0), usesMax) : usesMax;
+  return { usesMax, usesLeft };
 }
 
 function texto(valor: unknown, padrao: string, maximo: number) {
@@ -472,11 +501,12 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
     ? (parcial.skills as unknown as { key?: unknown; value?: unknown; rank?: unknown }[])
     : null;
   const poderesBrutos = parcial.powers as unknown;
-  const listaPoderes: { name?: unknown; description?: unknown; level?: unknown; uses?: unknown }[] = Array.isArray(poderesBrutos)
+  const listaPoderes: { name?: unknown; description?: unknown; level?: unknown; uses?: unknown; usesMax?: unknown; usesLeft?: unknown }[] = Array.isArray(poderesBrutos)
     ? poderesBrutos
     : typeof poderesBrutos === 'string' && poderesBrutos.trim()
       ? [{ name: 'Poderes e traços', description: poderesBrutos, level: null }]
       : [];
+  const moedasBrutas = parcial.coins;
 
   return {
     characterName: texto(parcial.characterName, base.characterName, 120),
@@ -525,6 +555,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
               ? null
               : Math.min(Math.max(Math.trunc(nivelPoder), 0), 30),
           uses: texto(poder.uses, '', 120),
+          ...normalizarUsosPoder(poder),
         };
       })
       .filter((poder) => poder.name.trim().length > 0 || poder.description.trim().length > 0),
@@ -541,6 +572,10 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
         )].slice(0, 20)
       : [],
     inventory: normalizarInventario(parcial.inventory),
+    coins: {
+      gold: Math.trunc(numero(moedasBrutas?.gold, 0, 0, 99_999_999)),
+      silver: Math.trunc(numero(moedasBrutas?.silver, 0, 0, 99_999_999)),
+    },
     history: texto(parcial.history, '', 8000),
     notes: texto(parcial.notes, base.notes, 4000),
   };

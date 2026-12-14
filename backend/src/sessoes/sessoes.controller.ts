@@ -81,6 +81,12 @@ export class ControladorSessoes {
     return this.sessoes.excluir(sessao.usuario.id, id);
   }
 
+  @Post(':id/rest')
+  @Header('Cache-Control', 'no-store')
+  descanso(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string) {
+    return this.sessoes.realizarDescanso(sessao.usuario.id, id);
+  }
+
   @Post(':id/conditions')
   @Header('Cache-Control', 'no-store')
   criarCondicao(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: CondicaoDto) {

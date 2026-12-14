@@ -12,6 +12,7 @@ import { MapaCombate as MapaDoCombate } from '../../mapa-combate';
 import { NotasMesa } from '../../notas-mesa';
 import { PainelBatalha } from '../../painel-batalha';
 import { PainelCronometro } from '../../painel-cronometro';
+import { PainelDescanso } from '../../painel-descanso';
 import { PainelMesa } from '../../painel-mesa';
 import { PainelRolagens } from '../../painel-rolagens';
 import { Sanfonas, type SecaoSanfona } from '../../sanfonas';
@@ -279,6 +280,18 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
           </div>
         ),
       });
+
+      secoesPrincipais.push({
+        id: 'descanso',
+        rotulo: 'Descanso',
+        icone: '🌙',
+        resumo: 'Restaurar os usos de magias e poderes dos jogadores',
+        conteudo: (
+          <div id="descanso">
+            <PainelDescanso sessaoId={sessao.id} />
+          </div>
+        ),
+      });
     }
 
     secoesPrincipais.push({
@@ -501,6 +514,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
       <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da sessão">
         <Link href="/dnd/minha-ficha">Minha ficha</Link>
         {sessao.status === 'active' && sessao.isOwner && <a href="#batalha">Batalha</a>}
+        {sessao.status === 'active' && sessao.isOwner && <a href="#descanso">Descanso</a>}
         {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
         {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
         {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}

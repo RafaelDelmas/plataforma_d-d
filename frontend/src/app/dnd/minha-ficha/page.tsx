@@ -6,10 +6,12 @@ import { exigirUsuario, obterTokenSessao } from '../../../infraestrutura/sessao'
 import { MarcaDado } from '../../marca-dado';
 import { BotaoImprimir } from '../botao-imprimir';
 import { carregarPericiasCustom } from '../carregar-pericias';
+import { EdicaoRapida } from '../edicao-rapida';
 import { FormularioAnotacoes } from '../formulario-anotacoes';
 import { ListaPoderesFicha } from '../lista-poderes-ficha';
 import { PainelEquipamento } from '../painel-equipamento';
 import { PainelInventario } from '../painel-inventario';
+import { PainelMoedas } from '../painel-moedas';
 import { PainelVida } from '../painel-vida';
 import { AtualizacaoPeriodica } from '../atualizacao-periodica';
 import { Sanfonas } from '../sanfonas';
@@ -107,15 +109,23 @@ export default async function PaginaMinhaFicha() {
     .filter((pericia) => pericia.valor !== 0)
     .sort((a, b) => b.valor - a.valor)
     .slice(0, 6);
-  const poderesComLimite = ficha.powers.filter((poder) => poder.uses.trim().length > 0).length;
+  const poderesComLimite = ficha.powers.filter(
+    (poder) => poder.uses.trim().length > 0 || poder.usesMax !== null,
+  ).length;
   const periciasPontuadas = listaPericias.filter((pericia) => valorPericia(ficha, pericia.chave) !== 0).length;
   const itensEquipados = ficha.inventory.filter((item) => item.equipped).length;
   const unidadesEquipamento = ficha.inventory.reduce((total, item) => total + item.quantity, 0);
   const totalArquetipos = ficha.archetypes.length + ficha.fightingStyles.length;
   const palavrasAnotacoes = ficha.notes.trim() ? ficha.notes.trim().split(/\s+/).length : 0;
   const atalhosFicha: AtalhoFicha[] = [
-    ...(sessaoAoVivo ? [{ href: '#vida', rotulo: '❤️ Vida', destaque: true }] : []),
+    ...(sessaoAoVivo
+      ? [
+          { href: '#edicao-rapida', rotulo: '⚡ Edição rápida', destaque: true, evento: 'edicao-rapida:abrir' },
+          { href: '#vida', rotulo: '❤️ Vida', destaque: true },
+        ]
+      : []),
     { href: '#inventario', rotulo: '🎒 Inventário' },
+    { href: '#moedas', rotulo: '🪙 Moedas' },
     { href: '#anotacoes', rotulo: '📝 Anotações' },
     { href: '#poderes', rotulo: '✨ Poderes' },
     { href: '#combate', rotulo: '⚔️ Combate' },
@@ -148,6 +158,18 @@ export default async function PaginaMinhaFicha() {
         </div>
         <div className="acoes-cabecalho-ficha">
           <BotaoImprimir className="cabecalho-acao" titulo={`${nomePersonagem} — Ficha`} />
+          {sessaoAoVivo && (
+            <EdicaoRapida
+              sessaoId={sessaoAoVivo.id}
+              sessaoNome={sessaoAoVivo.name}
+              usuarioId={usuario.id}
+              moedas={ficha.coins}
+              poderes={ficha.powers}
+              itens={ficha.inventory}
+              catalogo={catalogoSessao}
+              notas={ficha.notes}
+            />
+          )}
           <Link href="/dnd/minha-ficha/editar" className="botao-dnd cabecalho-acao">
             Editar ficha
           </Link>
@@ -279,6 +301,13 @@ export default async function PaginaMinhaFicha() {
             </a>
           </li>
           <li>
+            <a href="#moedas" className="resumo-cartao">
+              <span className="resumo-cartao-rotulo">Moedas</span>
+              <strong>🪙 {ficha.coins.gold.toLocaleString('pt-BR')} PO</strong>
+              <small>🥈 {ficha.coins.silver.toLocaleString('pt-BR')} PP</small>
+            </a>
+          </li>
+          <li>
             <a href="#idiomas" className="resumo-cartao">
               <span className="resumo-cartao-rotulo">Idiomas</span>
               <strong>{ficha.languages.length}</strong>
@@ -406,6 +435,12 @@ export default async function PaginaMinhaFicha() {
                       <span>Edite a ficha para adicionar magias, habilidades e poderes.</span>
                     </div>
                   )}
+                  {sessaoAoVivo && (
+                    <p className="texto-dnd">
+                      Durante a sessão, use <strong>⚡ Edição rápida</strong> para registrar o uso das
+                      magias e poderes com limite; o descanso do mestre restaura os usos.
+                    </p>
+                  )}
                 </section>
               </div>
             ),
@@ -483,6 +518,25 @@ export default async function PaginaMinhaFicha() {
                     descricao="Todos os itens do personagem, logo abaixo do equipamento em uso. Durante a sessão, adicione ou edite itens direto pelo celular, sem aprovação da ficha."
                   />
                 </div>
+              </div>
+            ),
+          },
+          {
+            id: 'moedas',
+            rotulo: 'Moedas',
+            icone: '🪙',
+            resumo: `${ficha.coins.gold.toLocaleString('pt-BR')} PO · ${ficha.coins.silver.toLocaleString('pt-BR')} PP`,
+            conteudo: (
+              <div className="ficha-grade">
+                <section className="painel-dnd largo-ficha moedas-ficha" aria-label="Moedas" id="moedas">
+                  <PainelMoedas moedas={ficha.coins} podeEditar={Boolean(sessaoAoVivo)} />
+                  <p className="texto-dnd">
+                    Apenas peças de ouro e prata.{' '}
+                    {sessaoAoVivo
+                      ? 'Durante a sessão você edita direto aqui ou pela Edição rápida, sem aprovação.'
+                      : 'Fora da sessão, edite pelo formulário completo da ficha.'}
+                  </p>
+                </section>
               </div>
             ),
           },

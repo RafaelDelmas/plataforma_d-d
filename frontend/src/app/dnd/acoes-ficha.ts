@@ -90,6 +90,75 @@ export async function salvarInventario(_estado: EstadoFicha, formulario: FormDat
   return { situacao: 'sucesso', mensagem: 'Inventário atualizado.' };
 }
 
+function lerMoeda(formulario: FormData, chave: string) {
+  const bruto = formulario.get(chave);
+  if (typeof bruto !== 'string' || bruto.trim() === '') return 0;
+  const valor = Number.parseInt(bruto, 10);
+  if (!Number.isFinite(valor) || valor < 0 || valor > 99_999_999) return null;
+  return valor;
+}
+
+/** Moedas (ouro e prata): edição direta durante a sessão, sem aprovação. */
+export async function salvarMoedas(_estado: EstadoFicha, formulario: FormData): Promise<EstadoFicha> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const gold = lerMoeda(formulario, 'gold');
+  const silver = lerMoeda(formulario, 'silver');
+  if (gold === null || silver === null) {
+    return { situacao: 'erro', mensagem: 'Informe quantidades válidas de ouro e prata (0 a 99.999.999).' };
+  }
+
+  const resposta = await requisitarApi('/sheets/me/coins', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gold, silver }),
+  }, token).catch(() => null);
+
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) {
+    const corpo = await resposta.json().catch(() => null) as { message?: string } | null;
+    return { situacao: 'erro', mensagem: corpo?.message ?? 'As moedas só podem ser editadas durante a sessão.' };
+  }
+  if (!resposta?.ok) return { situacao: 'erro', mensagem: 'Não foi possível salvar as moedas. Tente novamente.' };
+
+  revalidatePath('/dnd/minha-ficha');
+  return { situacao: 'sucesso', mensagem: 'Moedas atualizadas.' };
+}
+
+/** Registra o uso (-1) ou a devolução (+1) de um poder com limite controlado. */
+export async function usarPoder(_estado: EstadoFicha, formulario: FormData): Promise<EstadoFicha> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const indice = Number.parseInt(String(formulario.get('indice') ?? ''), 10);
+  const delta = Number.parseInt(String(formulario.get('delta') ?? ''), 10);
+  if (!Number.isInteger(indice) || indice < 0 || (delta !== -1 && delta !== 1)) {
+    return { situacao: 'erro', mensagem: 'Magia ou poder inválido.' };
+  }
+
+  const resposta = await requisitarApi(`/sheets/me/powers/${indice}/uses`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ delta }),
+  }, token).catch(() => null);
+
+  if (resposta?.status === 401) redirect('/login');
+  if (resposta?.status === 403) {
+    const corpo = await resposta.json().catch(() => null) as { message?: string } | null;
+    return { situacao: 'erro', mensagem: corpo?.message ?? 'O registro de uso só é liberado durante a sessão.' };
+  }
+  if (resposta?.status === 404 || resposta?.status === 409 || resposta?.status === 400) {
+    const corpo = await resposta.json().catch(() => null) as { message?: string } | null;
+    return { situacao: 'erro', mensagem: corpo?.message ?? 'Não foi possível registrar o uso.' };
+  }
+  if (!resposta?.ok) return { situacao: 'erro', mensagem: 'Não foi possível registrar o uso. Tente novamente.' };
+
+  revalidatePath('/dnd/minha-ficha');
+  const deltaPositivo = delta > 0;
+  return { situacao: 'sucesso', mensagem: deltaPositivo ? 'Uso devolvido.' : 'Uso registrado.' };
+}
+
 export async function salvarAnotacoes(_estado: EstadoFicha, formulario: FormData): Promise<EstadoFicha> {
   const token = await obterTokenSessao();
   if (!token) redirect('/login');

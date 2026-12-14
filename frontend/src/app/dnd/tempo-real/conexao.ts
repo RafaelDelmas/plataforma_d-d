@@ -61,6 +61,12 @@ export type EventoProjecao = {
   projection: ProjecaoSessao | null;
 };
 
+export type EventoDescanso = {
+  sessaoId: string;
+  por: string;
+  restaurados?: number;
+};
+
 export type EventoInventario = {
   sessaoId: string;
   usuarioId: string;

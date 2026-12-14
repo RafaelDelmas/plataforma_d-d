@@ -396,6 +396,62 @@ export class ServicoSessoes {
     return sessao;
   }
 
+  /**
+   * Descanso: restaura os usos (usesLeft = usesMax) de todas as magias/poderes
+   * com limite nas fichas dos participantes da sessão (e do mestre, se tiver
+   * ficha). Só o dono da sessão ativa pode aplicar.
+   */
+  async realizarDescanso(chamadorId: string, sessaoId: string) {
+    await this.exigirDono(chamadorId, sessaoId);
+    const [sessao] = await this.servicoBanco.banco
+      .select({ status: sessoesJogo.status })
+      .from(sessoesJogo)
+      .where(eq(sessoesJogo.id, sessaoId))
+      .limit(1);
+    if (!sessao) throw new NotFoundException('Sessão não encontrada.');
+    if (sessao.status !== 'active') {
+      throw new ConflictException('O descanso só pode ser aplicado durante uma sessão em andamento.');
+    }
+
+    const participantes = await this.participantesIds(sessaoId);
+    const linhas = participantes.length > 0
+      ? await this.servicoBanco.banco
+          .select({ usuarioId: fichas.usuarioId, conteudo: fichas.conteudo })
+          .from(fichas)
+          .where(inArray(fichas.usuarioId, participantes))
+      : [];
+
+    const agora = new Date();
+    let fichasAlteradas = 0;
+    let usosRestaurados = 0;
+    for (const linha of linhas) {
+      const poderes = linha.conteudo?.powers;
+      if (!Array.isArray(poderes)) continue;
+      let alterou = false;
+      const novosPoderes = poderes.map((poder) => {
+        if (typeof poder.usesMax !== 'number' || poder.usesMax < 1) return poder;
+        const atual = poder.usesLeft ?? 0;
+        if (atual === poder.usesMax) return poder;
+        alterou = true;
+        usosRestaurados += poder.usesMax - atual;
+        return { ...poder, usesLeft: poder.usesMax };
+      });
+      if (!alterou) continue;
+      await this.servicoBanco.banco
+        .update(fichas)
+        .set({ conteudo: { ...linha.conteudo, powers: novosPoderes }, atualizadoEm: agora })
+        .where(eq(fichas.usuarioId, linha.usuarioId));
+      fichasAlteradas += 1;
+    }
+
+    await this.publicarParaSessao(sessaoId, 'mesa:descanso', {
+      sessaoId,
+      por: chamadorId,
+      restaurados: usosRestaurados,
+    });
+    return { sheets: fichasAlteradas, powers: usosRestaurados, updatedAt: agora };
+  }
+
   listarConvitesPendentes(usuarioId: string) {
     return this.servicoBanco.banco
       .select({

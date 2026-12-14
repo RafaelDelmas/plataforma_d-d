@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import {
   iconeCategoriaItem,
   normalizarInventario,
-  totalMoedas,
   type ItemInventario,
 } from './dados-itens';
 import { useSocketMesa, type EventoInventario } from './tempo-real/conexao';
@@ -71,7 +70,6 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
   const defesas = equipados.filter((item) => item.category === 'armadura' || item.category === 'escudo');
   const outros = equipados.filter((item) => item.category !== 'arma' && item.category !== 'armadura' && item.category !== 'escudo');
   const bonusDefesa = defesas.reduce((total, item) => total + item.defense, 0);
-  const moedas = totalMoedas(lista);
   const naMochila = lista.filter((item) => !item.equipped).length;
 
   return (
@@ -84,7 +82,6 @@ export function PainelEquipamento({ itens, sessaoId = null, donoId }: Props) {
         <ul className="chips-ficha">
           <li className="chip-ficha">{equipados.length} equipado(s)</li>
           {bonusDefesa !== 0 && <li className="chip-ficha">{bonusDefesa > 0 ? '+' : ''}{bonusDefesa} CA</li>}
-          {moedas > 0 && <li className="chip-ficha">🪙 {moedas}</li>}
         </ul>
       </div>
       <p className="texto-dnd">

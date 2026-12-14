@@ -9,7 +9,6 @@ import {
   itensPorCategoria,
   normalizarInventario,
   nomeCategoriaItem,
-  totalMoedas,
   type ItemCatalogoAventura,
   type ItemInventario,
 } from './dados-itens';
@@ -30,6 +29,8 @@ type Props = {
   catalogo?: ItemCatalogoAventura[];
   titulo?: string;
   descricao?: string;
+  /** Id do título da seção (evita duplicar ids quando o painel aparece num modal). */
+  idTitulo?: string;
 };
 
 function serializarItens(itens: ItemInventario[]) {
@@ -45,6 +46,7 @@ export function PainelInventario({
   catalogo = [],
   titulo = 'Itens e equipamento',
   descricao,
+  idTitulo = 'titulo-inventario-ficha',
 }: Props) {
   const socket = useSocketMesa();
   const [lista, setLista] = useState<ItemInventario[]>(() => normalizarInventario(itens));
@@ -86,7 +88,6 @@ export function PainelInventario({
   }, [socket, sessaoId, donoId]);
 
   const grupos = useMemo(() => itensPorCategoria(lista), [lista]);
-  const moedas = totalMoedas(lista);
   const equipados = lista.filter((item) => item.equipped).length;
 
   function atualizar(indice: number, parcial: Partial<ItemInventario>) {
@@ -151,9 +152,9 @@ export function PainelInventario({
   }
 
   return (
-    <section className="painel-dnd inventario-ficha" aria-labelledby="titulo-inventario-ficha">
+    <section className="painel-dnd inventario-ficha" aria-labelledby={idTitulo}>
       <div className="cabecalho-secao-dnd">
-        <h2 id="titulo-inventario-ficha">
+        <h2 id={idTitulo}>
           {titulo}
           {sessaoId && <span className="chip-status active">ao vivo</span>}
         </h2>
@@ -161,11 +162,10 @@ export function PainelInventario({
           <li className="chip-ficha">{lista.length} linha(s)</li>
           <li className="chip-ficha">{lista.reduce((total, item) => total + item.quantity, 0)} unidade(s)</li>
           {equipados > 0 && <li className="chip-ficha">{equipados} equipado(s)</li>}
-          {moedas > 0 && <li className="chip-ficha">🪙 {moedas} moeda(s)</li>}
         </ul>
       </div>
       <p className="texto-dnd">
-        {descricao ?? 'Armas, armaduras, escudos, poções, moedas e itens quaisquer. Durante a sessão, você e o mestre podem adicionar ou remover itens sem passar pela aprovação da ficha.'}
+        {descricao ?? 'Armas, armaduras, escudos, poções e itens quaisquer. Durante a sessão, você e o mestre podem adicionar ou remover itens sem passar pela aprovação da ficha. As moedas ficam na seção própria da ficha.'}
       </p>
 
       {podeEditar && (

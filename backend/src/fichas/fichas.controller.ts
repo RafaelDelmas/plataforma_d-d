@@ -1,6 +1,14 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Param, Patch, Post, Put } from '@nestjs/common';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
-import { AtualizarAnotacoesDto, AtualizarFichaDto, AtualizarInventarioDto, AtualizarVidaDto, CriarPericiaDto } from './fichas.dto.js';
+import {
+  AtualizarAnotacoesDto,
+  AtualizarFichaDto,
+  AtualizarInventarioDto,
+  AtualizarVidaDto,
+  CriarPericiaDto,
+  MoedasDto,
+  UsosPoderDto,
+} from './fichas.dto.js';
 import { ServicoFichas } from './fichas.service.js';
 
 function exigirMestre(sessao: SessaoAtiva) {
@@ -41,6 +49,26 @@ export class ControladorFichas {
   @Header('Cache-Control', 'no-store')
   salvarMeuInventario(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: AtualizarInventarioDto) {
     return this.fichas.salvarInventarioProprio(sessao.usuario.id, dados.inventory);
+  }
+
+  @Put('me/coins')
+  @Header('Cache-Control', 'no-store')
+  salvarMinhasMoedas(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: MoedasDto) {
+    return this.fichas.salvarMoedasPropria(sessao.usuario.id, dados);
+  }
+
+  @Patch('me/powers/:indice/uses')
+  @Header('Cache-Control', 'no-store')
+  usarPoder(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('indice') indice: string,
+    @Body() dados: UsosPoderDto,
+  ) {
+    const numero = Number.parseInt(indice, 10);
+    if (!Number.isInteger(numero) || String(numero) !== indice) {
+      throw new BadRequestException('Índice de magia/poder inválido.');
+    }
+    return this.fichas.ajustarUsoPoder(sessao.usuario.id, numero, dados.delta);
   }
 
   @Get('skills')

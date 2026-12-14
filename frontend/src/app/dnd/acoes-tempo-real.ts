@@ -177,6 +177,40 @@ export async function salvarNotas(_estado: EstadoMesa, formulario: FormData): Pr
   return { situacao: 'sucesso', mensagem: 'Notas da mesa salvas.' };
 }
 
+/** Descanso do mestre: restaura os usos das magias/poderes dos participantes. */
+export async function realizarDescanso(_estado: EstadoMesa, formulario: FormData): Promise<EstadoMesa> {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const sessaoId = lerTexto(formulario, 'sessaoId');
+  if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
+
+  const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/rest`, {
+    method: 'POST',
+  }, token).catch(() => null);
+  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível aplicar o descanso.' };
+
+  const bloqueio = await mensagemDeErro(resposta, 'Apenas o mestre da sessão pode aplicar o descanso.');
+  if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
+  if (!resposta.ok) {
+    return { situacao: 'erro', mensagem: await mensagemDaResposta(resposta, 'Não foi possível aplicar o descanso.') };
+  }
+
+  const resultado = await resposta.json().catch(() => null) as { sheets?: number; powers?: number } | null;
+  const fichas = resultado?.sheets ?? 0;
+  revalidar(formulario);
+  if (fichas === 0) {
+    return {
+      situacao: 'sucesso',
+      mensagem: 'Descanso aplicado, mas nenhuma ficha tinha usos gastos para restaurar.',
+    };
+  }
+  return {
+    situacao: 'sucesso',
+    mensagem: `Descanso aplicado: usos restaurados em ${fichas} ${fichas === 1 ? 'ficha' : 'fichas'}.`,
+  };
+}
+
 function normalizarTokens(bruto: unknown): { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] | null {
   if (!Array.isArray(bruto) || bruto.length > 100) return null;
   const tokens: { id: string; name: string; kind: 'jogador' | 'inimigo' | 'aliado'; column: number; row: number; usuarioId?: string | null }[] = [];

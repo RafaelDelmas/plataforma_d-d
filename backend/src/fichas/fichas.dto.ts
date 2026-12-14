@@ -40,6 +40,17 @@ export class PoderDto {
   @IsString() @MaxLength(4000) description!: string;
   @IsOptional() @IsInt() @Min(0) @Max(30) level!: number | null;
   @IsOptional() @IsString() @MaxLength(120) uses?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(99) usesMax?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(99) usesLeft?: number | null;
+}
+
+export class MoedasDto {
+  @IsInt() @Min(0) @Max(99_999_999) gold!: number;
+  @IsInt() @Min(0) @Max(99_999_999) silver!: number;
+}
+
+export class UsosPoderDto {
+  @IsIn([-1, 1]) delta!: -1 | 1;
 }
 
 export class AcaoDto {
@@ -101,6 +112,8 @@ export class ConteudoFichaDto {
 
   @IsArray() @ArrayMaxSize(200)
   @ValidateNested({ each: true }) @Type(() => ItemInventarioDto) inventory!: ItemInventarioDto[];
+
+  @IsOptional() @ValidateNested() @Type(() => MoedasDto) coins?: MoedasDto;
 
   @IsString() @MaxLength(8000) history!: string;
   @IsString() @MaxLength(4000) notes!: string;

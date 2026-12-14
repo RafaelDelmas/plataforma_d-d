@@ -186,7 +186,17 @@ export type ConteudoFicha = {
   speed: number;
   savingThrows: ChaveAtributo[];
   skills: { key: string; value: number }[];
-  powers: { name: string; description: string; level: number | null; uses: string }[];
+  powers: {
+    name: string;
+    description: string;
+    level: number | null;
+    /** Texto livre que descreve o limite (ex.: "1/dia"). */
+    uses: string;
+    /** Usos por descanso; null quando o poder não tem limite controlado. */
+    usesMax: number | null;
+    /** Usos restantes no momento; restaurado pelo descanso do mestre. */
+    usesLeft: number | null;
+  }[];
   /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
   actions: { name: string; description: string }[];
   /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
@@ -195,6 +205,8 @@ export type ConteudoFicha = {
   advantages: string[];
   languages: string[];
   inventory: ItemInventario[];
+  /** Moedas do personagem: apenas peças de ouro e prata. */
+  coins: { gold: number; silver: number };
   history: string;
   notes: string;
 };

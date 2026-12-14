@@ -18,7 +18,9 @@ export function ListaPoderesFicha({ poderes }: { poderes: Poder[] }) {
 
   const longos = poderes.map((poder) => precisaVerMais(poder.description));
   const totalLongos = longos.filter(Boolean).length;
-  const comLimite = poderes.filter((poder) => poder.uses.trim().length > 0).length;
+  const comLimite = poderes.filter(
+    (poder) => poder.uses.trim().length > 0 || poder.usesMax !== null,
+  ).length;
   const todosAbertos = totalLongos > 0
     && poderes.every((_, indice) => !longos[indice] || abertos.includes(indice));
 
@@ -67,6 +69,15 @@ export function ListaPoderesFicha({ poderes }: { poderes: Poder[] }) {
                   {poder.uses.trim() && (
                     <span className="poder-limite" title="Limite de uso">
                       <span aria-hidden="true">⏳</span> {poder.uses}
+                    </span>
+                  )}
+                  {poder.usesMax !== null && (
+                    <span
+                      className="poder-limite poder-usos-restantes"
+                      title="Usos restantes por descanso"
+                    >
+                      <span aria-hidden="true">🔁</span>{' '}
+                      {poder.usesLeft ?? poder.usesMax}/{poder.usesMax} usos
                     </span>
                   )}
                 </div>

@@ -1841,6 +1841,228 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 .painel-substituir-link .botao-dnd-secundario { flex: 0 0 auto; }
 .painel-link-editor .dica-link[role='status'] { color: var(--dnd-ouro-claro); }
 
+/* ---------- Moedas da ficha ---------- */
+.moedas-visualizacao {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+.moeda-cartao {
+  padding: .8rem .95rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 14px;
+  background: rgb(255 255 255 / .03);
+}
+.moeda-cartao dt {
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  font-weight: 650;
+  letter-spacing: .02em;
+}
+.moeda-cartao dd {
+  margin: .3rem 0 0;
+  color: var(--dnd-ouro-claro);
+  font-size: 1.35rem;
+  font-weight: 750;
+}
+.moeda-cartao.moeda-prata dd { color: #cfd6e6; }
+.moeda-cartao dd small {
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  font-weight: 650;
+}
+.moedas-edicao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .65rem;
+}
+.moeda-campo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: .15rem .5rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 14px;
+  background: rgb(255 255 255 / .03);
+  cursor: text;
+}
+.moeda-simbolo { grid-row: 1 / span 2; font-size: 1.4rem; }
+.moeda-rotulo {
+  color: var(--dnd-texto-suave);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+.moeda-campo input {
+  min-height: 2.4rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: left;
+  padding: .25rem .5rem;
+}
+.moeda-campo.moeda-ouro input { color: var(--dnd-ouro-claro); }
+.moeda-campo.moeda-prata input { color: #dfe5f2; }
+.moedas-edicao .moedas-salvar { flex: 0 0 auto; }
+.moedas-edicao .aviso { flex: 1 1 100%; margin: 0; }
+.moedas-ficha .texto-dnd { margin-top: .8rem; }
+
+/* ---------- Edição rápida da ficha ---------- */
+.edicao-rapida-botao {
+  border-color: rgb(232 185 85 / .55);
+  background: linear-gradient(180deg, rgb(232 185 85 / .28), rgb(232 185 85 / .12));
+  color: var(--dnd-ouro-claro);
+}
+.edicao-rapida-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 1.1rem;
+  overflow-y: auto;
+  background: rgb(6 4 10 / .8);
+  backdrop-filter: blur(5px);
+  animation: modal-arquivo-surgir .16s ease-out;
+}
+.edicao-rapida-caixa {
+  width: min(100%, 54rem);
+  max-height: calc(100dvh - 2.2rem);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--dnd-superficie-alta), var(--dnd-superficie) 50%, rgb(19 16 26 / .99));
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / .03) inset,
+    0 40px 90px -30px rgb(0 0 0 / .9);
+  overflow: hidden;
+  animation: modal-arquivo-subir .2s cubic-bezier(.2, .8, .3, 1);
+}
+.edicao-rapida-topo {
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+  padding: 1.1rem 1.25rem .9rem;
+  border-bottom: 1px solid var(--dnd-borda);
+}
+.edicao-rapida-titulos { flex: 1; min-width: 0; }
+.edicao-rapida-rotulo {
+  margin: 0 0 .2rem;
+  color: var(--dnd-ouro);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.edicao-rapida-topo h2 {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+.edicao-rapida-descricao {
+  margin: .35rem 0 0;
+  color: var(--dnd-texto-suave);
+  font-size: .84rem;
+  line-height: 1.5;
+}
+.edicao-rapida-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .9rem 1.25rem 1.4rem;
+  display: grid;
+  gap: 1rem;
+}
+.edicao-rapida-secao {
+  display: grid;
+  gap: .6rem;
+  padding: .9rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 16px;
+  background: rgb(255 255 255 / .025);
+}
+.edicao-rapida-secao > h3 {
+  margin: 0;
+  color: var(--dnd-ouro-claro);
+  font-size: .95rem;
+  font-weight: 700;
+}
+.edicao-rapida-secao .inventario-ficha,
+.edicao-rapida-secao .painel-dnd {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.edicao-rapida-secao .painel-dnd h2 { font-size: 1rem; }
+.edicao-rapida-secao .inventario-salvar-fixo { bottom: 0; }
+.usos-poderes {
+  display: grid;
+  gap: .5rem;
+}
+.uso-poder {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 12px;
+  background: rgb(255 255 255 / .03);
+}
+.uso-poder.esgotado { opacity: .72; border-color: rgb(255 154 144 / .4); }
+.uso-poder-info { display: grid; gap: .15rem; min-width: 0; }
+.uso-poder-info strong { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.uso-poder-info small { color: var(--dnd-texto-suave); }
+.uso-poder-contagem {
+  padding: .2rem .55rem;
+  border: 1px solid rgb(232 185 85 / .4);
+  border-radius: 999px;
+  background: rgb(232 185 85 / .12);
+  color: var(--dnd-ouro-claro);
+  font-weight: 750;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+.uso-poder.esgotado .uso-poder-contagem {
+  border-color: rgb(255 154 144 / .45);
+  background: rgb(255 154 144 / .12);
+  color: #ffb3ab;
+}
+.uso-poder-acoes { display: flex; align-items: center; gap: .35rem; }
+.uso-poder-acoes form { margin: 0; }
+.uso-poder-acoes .botao-dnd,
+.uso-poder-acoes .botao-dnd-secundario {
+  min-height: 2.3rem;
+  padding: .25rem .65rem;
+  white-space: nowrap;
+}
+.painel-descanso .acoes-formulario { align-items: center; }
+.painel-descanso .aviso { margin: 0; }
+
+@media (max-width: 68rem) {
+  .edicao-rapida-fundo { place-items: end center; padding: 0; }
+  .edicao-rapida-caixa {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    animation: modal-arquivo-folha .2s ease-out;
+  }
+  .edicao-rapida-topo { padding: 1rem 1rem .8rem; }
+  .edicao-rapida-corpo { padding: .8rem 1rem 1.4rem; }
+  .uso-poder { grid-template-columns: 1fr auto; }
+  .uso-poder-acoes { grid-column: 1 / -1; justify-content: flex-end; }
+  .moedas-edicao .moedas-salvar { width: 100%; }
+}
+
 @media (max-width: 68rem) {
   .painel-link-destino .campo { flex: 1 1 100%; }
   .painel-link-destino .acoes-formulario { width: 100%; }
@@ -3448,17 +3670,22 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
     scrollbar-width: none;
   }
   .atalhos-sessao-mobile::-webkit-scrollbar { display: none; }
-  .atalhos-sessao-mobile a {
+  .atalhos-sessao-mobile a,
+  .atalhos-sessao-mobile button {
     flex-shrink: 0;
     padding: .34rem .72rem;
     border: 1px solid var(--dnd-borda);
     border-radius: 999px;
+    background: transparent;
     color: var(--dnd-texto);
     text-decoration: none;
+    font-family: inherit;
     font-size: .78rem;
     font-weight: 700;
+    cursor: pointer;
   }
-  .atalhos-sessao-mobile a:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro-claro); }
+  .atalhos-sessao-mobile a:hover,
+  .atalhos-sessao-mobile button:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro-claro); }
   .area-dnd [id] { scroll-margin-top: 8rem; }
 }
 
@@ -5046,14 +5273,17 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
     top: 3.7rem;
     margin-bottom: 1.1rem;
   }
-  .atalhos-ficha-mobile a {
+  .atalhos-ficha-mobile a,
+  .atalhos-ficha-mobile button {
     display: inline-flex;
     align-items: center;
     min-height: 2.3rem;
     padding: .45rem .85rem;
+    font-family: inherit;
     font-size: .82rem;
   }
-  .atalhos-ficha-mobile a.atalho-ficha-destaque {
+  .atalhos-ficha-mobile a.atalho-ficha-destaque,
+  .atalhos-ficha-mobile button.atalho-ficha-destaque {
     border-color: rgb(232 185 85 / .55);
     background: rgb(232 185 85 / .14);
     color: var(--dnd-ouro-claro);
