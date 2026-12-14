@@ -17,6 +17,7 @@ import type {
   ItemLootMapa,
   ReferenciaElemento,
   SpritePersonalizado,
+  TextoElemento,
 } from '../../dados-ficha';
 import type { CriaturaBestiario } from '../../dados-bestiario';
 import type { ItemCatalogoAventura } from '../../dados-itens';
@@ -73,7 +74,9 @@ export type OpcoesMapaAventura = {
   aventuraId: string;
   entidades: { id: string; name: string }[];
   criaturas: CriaturaBestiario[];
+  npcs: { id: string; name: string }[];
   mapas: { id: string; name: string }[];
+  textos: { id: string; name: string }[];
   itens: ItemCatalogoAventura[];
 };
 
@@ -86,6 +89,7 @@ function referenciaDoCodigo(
   codigo: string,
   entidades: { id: string; name: string }[],
   criaturas: CriaturaBestiario[],
+  npcs: { id: string; name: string }[],
 ): ReferenciaElemento | null {
   if (!codigo) return null;
   const separador = codigo.indexOf('|');
@@ -95,6 +99,10 @@ function referenciaDoCodigo(
   if (tipo === 'entidade') {
     const entidade = entidades.find((item) => item.id === id);
     return entidade ? { tipo: 'entidade', id: entidade.id, nome: entidade.name } : null;
+  }
+  if (tipo === 'npc') {
+    const npc = npcs.find((item) => item.id === id);
+    return npc ? { tipo: 'npc', id: npc.id, nome: npc.name } : null;
   }
   if (tipo === 'criatura') {
     const criatura = criaturas.find((item) => (item.id ?? `base:${item.nome}`) === id);
@@ -1840,7 +1848,7 @@ export function EditorMapaPessoal({
                     {ehTitulo ? (el.titulo || el.name) : glifoDe(el.icon as IconeMapa | null)}
                   </span>
                 )}
-                {(el.referencia || el.destino || (el.lootItems?.length ?? 0) > 0) && (
+                {(el.referencia || el.destino || el.texto || (el.lootItems?.length ?? 0) > 0) && (
                   <span
                     aria-hidden="true"
                     style={{
@@ -1853,7 +1861,7 @@ export function EditorMapaPessoal({
                       pointerEvents: 'none',
                     }}
                   >
-                    {el.referencia ? '🔗' : ''}{el.destino ? '↗' : ''}{(el.lootItems?.length ?? 0) > 0 ? '🎁' : ''}
+                    {el.referencia ? '🔗' : ''}{el.destino ? '↗' : ''}{el.texto ? '📄' : ''}{(el.lootItems?.length ?? 0) > 0 ? '🎁' : ''}
                   </span>
                 )}
               </div>
@@ -2169,6 +2177,7 @@ export function EditorMapaPessoal({
                       evento.target.value,
                       aventura.entidades,
                       aventura.criaturas,
+                      aventura.npcs,
                     );
                     atualizarSelecionado({ referencia });
                   }}
@@ -2180,6 +2189,15 @@ export function EditorMapaPessoal({
                       {aventura.entidades.map((entidade) => (
                         <option key={`entidade-${entidade.id}`} value={`entidade|${entidade.id}`}>
                           {entidade.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {aventura.npcs.length > 0 && (
+                    <optgroup label="NPCs e aliados da aventura">
+                      {aventura.npcs.map((npc) => (
+                        <option key={`npc-${npc.id}`} value={`npc|${npc.id}`}>
+                          {npc.name}
                         </option>
                       ))}
                     </optgroup>
@@ -2199,9 +2217,41 @@ export function EditorMapaPessoal({
                 </select>
               </label>
               {selecionado.referencia && (
-                <p style={{ fontSize: '0.72rem', margin: '0.2rem 0 0', color: 'var(--dnd-texto-suave)' }}>
-                  Vinculado a <strong>{selecionado.referencia.nome}</strong>
-                </p>
+                <>
+                  <p style={{ fontSize: '0.72rem', margin: '0.2rem 0 0', color: 'var(--dnd-texto-suave)' }}>
+                    Vinculado a <strong>{selecionado.referencia.nome}</strong>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const referencia = selecionado.referencia;
+                      if (!referencia) return;
+                      const destino = referencia.tipo === 'npc'
+                        ? `/dnd/npcs/${referencia.id}`
+                        : referencia.tipo === 'entidade'
+                          ? `/dnd/aventuras/${aventura.aventuraId}/entidades#entidade-${referencia.id}`
+                          : `/dnd/bestiario?busca=${encodeURIComponent(referencia.nome)}`;
+                      window.open(destino, '_blank', 'noopener,noreferrer');
+                    }}
+                    style={{
+                      width: '100%',
+                      marginTop: '0.5rem',
+                      padding: '0.25rem 0.5rem',
+                      fontSize: '0.78rem',
+                      border: '1px solid var(--dnd-ouro)',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      background: 'transparent',
+                      color: 'var(--dnd-ouro)',
+                    }}
+                  >
+                    {selecionado.referencia.tipo === 'npc'
+                      ? `Abrir ficha de “${selecionado.referencia.nome}” em nova aba ↗`
+                      : selecionado.referencia.tipo === 'entidade'
+                        ? `Abrir entidade “${selecionado.referencia.nome}” em nova aba ↗`
+                        : `Buscar “${selecionado.referencia.nome}” no bestiário ↗`}
+                  </button>
+                </>
               )}
               {outrosMapas.length > 0 && (
                 <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>
@@ -2247,6 +2297,50 @@ export function EditorMapaPessoal({
                   }}
                 >
                   Abrir “{selecionado.destino.nome}” em nova janela ↗
+                </button>
+              )}
+              <label style={{ display: 'block', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                Texto da aventura
+                <select
+                  value={selecionado.texto?.itemId ?? ''}
+                  onChange={(evento) => {
+                    const alvo = aventura.textos.find((item) => item.id === evento.target.value);
+                    const texto: TextoElemento | null = alvo
+                      ? { itemId: alvo.id, nome: alvo.name }
+                      : null;
+                    atualizarSelecionado({ texto });
+                  }}
+                  style={{ width: '100%', fontSize: '0.8rem', padding: '0.2rem', marginTop: '0.1rem' }}
+                >
+                  <option value="">Sem texto</option>
+                  {aventura.textos.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              {selecionado.texto && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.open(
+                      `/dnd/aventuras/${aventura.aventuraId}/itens/${selecionado.texto?.itemId}?visualizar=1`,
+                      '_blank',
+                      'noopener,noreferrer',
+                    )
+                  }
+                  style={{
+                    width: '100%',
+                    marginTop: '0.5rem',
+                    padding: '0.25rem 0.5rem',
+                    fontSize: '0.78rem',
+                    border: '1px solid var(--dnd-ouro)',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    background: 'transparent',
+                    color: 'var(--dnd-ouro)',
+                  }}
+                >
+                  Abrir “{selecionado.texto.nome}” em nova aba ↗
                 </button>
               )}
             </>

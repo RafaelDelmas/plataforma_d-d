@@ -4,6 +4,7 @@ import type {
   ElementoMapaPessoal,
   ItemLootMapa,
   ReferenciaElementoMapa,
+  TextoElementoMapa,
 } from '../banco/esquema.js';
 import type { ElementoMapaPessoalDto } from './mapas.dto.js';
 
@@ -91,6 +92,16 @@ export function validarElementosMapa(elementos: ElementoMapaPessoalDto[]): Eleme
       };
     }
 
+    let texto: TextoElementoMapa | null = null;
+    if (elemento.texto) {
+      const nomeTexto = elemento.texto.nome.trim();
+      if (!nomeTexto) throw new ConflictException('O texto do elemento precisa de um nome.');
+      texto = {
+        itemId: elemento.texto.itemId,
+        nome: nomeTexto,
+      };
+    }
+
     return {
       id: elemento.id,
       name: nome,
@@ -110,6 +121,7 @@ export function validarElementosMapa(elementos: ElementoMapaPessoalDto[]): Eleme
       notes: elemento.notes?.trim() ? elemento.notes.trim() : null,
       referencia,
       destino,
+      texto,
     };
   });
 }

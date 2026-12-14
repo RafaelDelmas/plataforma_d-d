@@ -11,6 +11,7 @@ import {
   type CriaturaBestiarioApi,
 } from '../../../../dados-bestiario';
 import type { MapaAventura, PastaMapaAventura, ResumoMapaAventura } from '../../../../dados-mapas';
+import type { Npc } from '../../../../dados-npcs';
 import { EditorMapaPessoal } from '../../../../mapas/[id]/editor-mapa-pessoal';
 import { atualizarMapaAventura, excluirMapaAventura } from '../../../acoes-mapas';
 import { BotaoConfirmar } from '../../botao-confirmar';
@@ -73,12 +74,13 @@ export default async function PaginaMapaAventura({
     );
   }
 
-  const [respostaPastas, respostaMapas, respostaEntidades, respostaCriaturas, respostaItens] = await Promise.all([
+  const [respostaPastas, respostaMapas, respostaEntidades, respostaCriaturas, respostaItens, respostaNpcs] = await Promise.all([
     requisitarApi(`/adventures/${encodeURIComponent(id)}/map-folders`, undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/maps`, undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/entities`, undefined, token).catch(() => null),
     requisitarApi('/bestiary', undefined, token).catch(() => null),
     requisitarApi(`/adventures/${encodeURIComponent(id)}/catalog`, undefined, token).catch(() => null),
+    requisitarApi(`/adventures/${encodeURIComponent(id)}/npcs`, undefined, token).catch(() => null),
   ]);
 
   const mapa = await respostaMapa.json() as MapaAventura;
@@ -87,6 +89,7 @@ export default async function PaginaMapaAventura({
   const mapas: ResumoMapaAventura[] = respostaMapas?.ok ? await respostaMapas.json() : [];
   const entidades: EntidadeAventura[] = respostaEntidades?.ok ? await respostaEntidades.json() : [];
   const itens = respostaItens?.ok ? await respostaItens.json() as ItemCatalogoAventura[] : [];
+  const npcs: Npc[] = respostaNpcs?.ok ? await respostaNpcs.json() : [];
   const criaturas = respostaCriaturas?.ok
     ? [...criaturasBestiario, ...mapearCriaturasApi(await respostaCriaturas.json() as CriaturaBestiarioApi[])]
     : criaturasBestiario;
@@ -158,7 +161,11 @@ export default async function PaginaMapaAventura({
             aventuraId: aventura.id,
             entidades: entidades.map((entidade) => ({ id: entidade.id, name: entidade.name })),
             criaturas,
+            npcs: npcs.map((npc) => ({ id: npc.id, name: npc.name })),
             mapas: mapas.map((item) => ({ id: item.id, name: item.name })),
+            textos: aventura.items
+              .filter((item) => item.type === 'text')
+              .map((item) => ({ id: item.id, name: item.title })),
             itens,
           }}
         />

@@ -17,7 +17,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM } from './aventuras.conteudo.js';
 import { ServicoAventuras } from './aventuras.service.js';
-import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, ItemCatalogoDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
+import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, ItemCatalogoDto, MoverItemTextoDto, PastaTextoDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
 
 @Controller('adventures')
 export class ControladorAventuras {
@@ -92,6 +92,44 @@ export class ControladorAventuras {
   @Header('Cache-Control', 'no-store')
   excluirItem(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Param('itemId') itemId: string) {
     return this.aventuras.excluirItem(sessao.usuario.id, id, itemId);
+  }
+
+  @Patch(':id/items/:itemId')
+  @Header('Cache-Control', 'no-store')
+  moverTexto(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('itemId') itemId: string,
+    @Body() dados: MoverItemTextoDto,
+  ) {
+    return this.aventuras.moverTexto(sessao.usuario.id, id, itemId, dados);
+  }
+
+  @Post(':id/text-folders')
+  @Header('Cache-Control', 'no-store')
+  criarPastaTexto(@SessaoAtual() sessao: SessaoAtiva, @Param('id') id: string, @Body() dados: PastaTextoDto) {
+    return this.aventuras.criarPastaTexto(sessao.usuario.id, id, dados);
+  }
+
+  @Patch(':id/text-folders/:folderId')
+  @Header('Cache-Control', 'no-store')
+  renomearPastaTexto(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('folderId') folderId: string,
+    @Body() dados: PastaTextoDto,
+  ) {
+    return this.aventuras.renomearPastaTexto(sessao.usuario.id, id, folderId, dados);
+  }
+
+  @Delete(':id/text-folders/:folderId')
+  @Header('Cache-Control', 'no-store')
+  excluirPastaTexto(
+    @SessaoAtual() sessao: SessaoAtiva,
+    @Param('id') id: string,
+    @Param('folderId') folderId: string,
+  ) {
+    return this.aventuras.excluirPastaTexto(sessao.usuario.id, id, folderId);
   }
 
   @Get(':id/entities')

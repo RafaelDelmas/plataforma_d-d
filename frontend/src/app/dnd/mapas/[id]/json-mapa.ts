@@ -4,6 +4,7 @@ import type {
   IconeMapa,
   ItemLootMapa,
   ReferenciaElemento,
+  TextoElemento,
   TipoElementoMapa,
 } from '../../dados-ficha';
 import { iconesMapa } from '../../icones-mapa';
@@ -120,7 +121,9 @@ function normalizarChao(bruto: unknown): Record<string, string> {
 
 function normalizarReferencia(bruto: unknown): ReferenciaElemento | null {
   if (!objeto(bruto)) return null;
-  const tipo = bruto.tipo === 'criatura' || bruto.tipo === 'entidade' ? bruto.tipo : null;
+  const tipo = bruto.tipo === 'criatura' || bruto.tipo === 'entidade' || bruto.tipo === 'npc'
+    ? bruto.tipo
+    : null;
   const id = texto(bruto.id, 140);
   const nome = texto(bruto.nome, 120);
   if (!tipo || !id || !nome) return null;
@@ -132,6 +135,13 @@ function normalizarDestino(bruto: unknown): DestinoElemento | null {
   const nome = texto(bruto.nome, 120);
   if (!nome) return null;
   return { mapaId: bruto.mapaId, nome };
+}
+
+function normalizarTexto(bruto: unknown): TextoElemento | null {
+  if (!objeto(bruto) || !uuidValido(bruto.itemId)) return null;
+  const nome = texto(bruto.nome, 120);
+  if (!nome) return null;
+  return { itemId: bruto.itemId, nome };
 }
 
 function normalizarLoot(bruto: unknown): ItemLootMapa[] {
@@ -222,8 +232,9 @@ function normalizarElemento(
     lootItems: tipo === 'sprite' ? normalizarLoot(bruto.lootItems) : [],
     attacks: tipo === 'sprite' ? texto(bruto.attacks, 2000) || null : null,
     notes: texto(bruto.notes, 2000) || null,
-    referencia: tipo === 'sprite' ? normalizarReferencia(bruto.referencia) : null,
-    destino: tipo === 'sprite' ? normalizarDestino(bruto.destino) : null,
+    referencia: normalizarReferencia(bruto.referencia),
+    destino: normalizarDestino(bruto.destino),
+    texto: normalizarTexto(bruto.texto),
   };
 }
 

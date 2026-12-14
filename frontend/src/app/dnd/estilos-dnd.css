@@ -1196,8 +1196,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 
 /* ---------- Anotações em destaque antes da sessão ---------- */
-.painel-dnd.destaque-notas {
+.painel-dnd.destaque-notas,
+.destaque-notas {
+  padding: .8rem .9rem;
   border-left: 4px solid var(--dnd-ouro);
+  border-radius: 10px;
   background: linear-gradient(135deg, rgb(232 185 85 / .10), rgb(139 108 240 / .07));
 }
 .notas-destaque {
@@ -1306,79 +1309,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .linha-mesa:last-child { border-bottom: 0; }
 .linha-mesa .detalhes-ficha { display: grid; gap: .15rem; }
-
-/* ---------- Iniciativa ao vivo ---------- */
-.lista-iniciativa {
-  display: grid;
-  gap: .3rem;
-  margin: .4rem 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: iniciativa;
-}
-.lista-iniciativa li {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .5rem .7rem;
-  border: 1px solid var(--dnd-borda);
-  border-radius: 8px;
-  background: var(--dnd-superficie);
-}
-.lista-iniciativa li.atual {
-  border-color: var(--dnd-ouro);
-  background: rgb(232 185 85 / .12);
-}
-.valor-iniciativa {
-  min-width: 3rem;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 700;
-  color: var(--dnd-ouro-claro);
-  text-align: center;
-}
-.nome-iniciativa { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.remover-iniciativa {
-  border: 0;
-  background: transparent;
-  color: var(--dnd-texto-suave);
-  font-size: 1.05rem;
-  line-height: 1;
-  padding: 0 .2rem;
-  cursor: pointer;
-}
-.remover-iniciativa:hover:not(:disabled) { color: #ff9b9b; }
-.linha-iniciativa {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  align-items: center;
-  margin-top: .7rem;
-}
-.linha-iniciativa input[type='number'] { width: 5.5rem; text-align: center; }
-.linha-iniciativa input:not([type='number']) { flex: 1 1 10rem; min-width: 0; }
-.controles-iniciativa {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  align-items: center;
-  margin-top: .7rem;
-}
-.controles-iniciativa form { display: inline-flex; margin: 0; }
-.controles-iniciativa button {
-  min-height: 2rem;
-  padding: .25rem .7rem;
-  border: 1px solid var(--dnd-borda-forte);
-  border-radius: 8px;
-  background: var(--dnd-superficie-alta);
-  color: var(--dnd-texto);
-  font-weight: 700;
-  cursor: pointer;
-}
-.controles-iniciativa button:hover:not(:disabled) {
-  border-color: var(--dnd-ouro);
-  color: var(--dnd-ouro-claro);
-}
-.controles-iniciativa button:disabled { opacity: .55; cursor: default; }
 
 /* ---------- Rolagens compartilhadas ---------- */
 .formulario-rolagem {
@@ -1869,6 +1799,28 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   border-color: rgb(232 185 85 / .4);
   background: rgb(232 185 85 / .16);
   color: var(--dnd-ouro-claro);
+}
+.painel-link-editor {
+  display: grid;
+  gap: .55rem;
+  padding: .75rem .9rem;
+  border-bottom: 1px solid var(--dnd-borda);
+  background: rgb(232 185 85 / .06);
+}
+.painel-link-editor .campo { max-width: 32rem; }
+.barra-visualizacao {
+  justify-content: space-between;
+  gap: .6rem;
+}
+.conteudo-visualizacao {
+  min-height: 8rem;
+  padding: 1rem 1.1rem;
+  cursor: auto;
+}
+.conteudo-visualizacao a {
+  color: var(--dnd-ouro-claro);
+  text-decoration: underline;
+  text-underline-offset: .15rem;
 }
 .editor-markdown .barra-markdown {
   justify-content: space-between;
@@ -2497,6 +2449,47 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   display: flex;
   gap: .45rem;
 }
+
+/* Pastas e arquivos de texto da aventura */
+.formulario-pasta-texto {
+  margin-top: .7rem;
+  padding-top: .75rem;
+  border-top: 1px dashed var(--dnd-borda);
+}
+.painel-dnd > .sanfonas-ficha { margin-top: .9rem; }
+.pasta-texto-conteudo { display: grid; gap: .65rem; }
+.renomear-pasta-texto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.renomear-pasta-texto input {
+  flex: 1 1 9rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: .25rem .55rem;
+}
+.excluir-pasta-texto { display: flex; justify-content: flex-end; margin: 0; }
+.lista-arquivos-texto { display: grid; gap: .65rem; }
+.arquivo-texto-linha { display: grid; gap: .35rem; }
+.arquivo-texto-linha .cartao-texto-aventura { gap: .75rem; padding: .7rem .85rem; }
+.arquivo-texto-linha .cartao-texto-aventura .icone-txt {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 9px;
+}
+.arquivo-texto-linha .cartao-texto-aventura .icone-txt svg { width: 1.2rem; height: 1.2rem; }
+.mover-arquivo-texto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .4rem;
+  padding: 0 .1rem .1rem;
+}
+.mover-arquivo-texto .campo { flex: 1 1 8rem; }
+.mover-arquivo-texto select { min-height: 2rem; padding: .2rem .45rem; }
+.mover-arquivo-texto button { min-height: 2rem; padding: .25rem .6rem; }
 
 /* Cards de mapa maiores */
 .grade-mapas-aventura {
@@ -3562,12 +3555,29 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   100% { box-shadow: 0 0 0 0 rgb(86 200 130 / 0); }
 }
 
-.mesa-ao-vivo > [id] { scroll-margin-top: 8rem; }
-
 /* ---------- Layout da sessão (mestre desktop, jogador mobile) ---------- */
 .sessao-grade { display: block; }
-.sessao-lateral .painel-dnd { margin-bottom: 1rem; }
-.sessao-lateral .painel-dnd:last-child { margin-bottom: 0; }
+.sessao-principal .sanfonas-ficha,
+.sessao-lateral .sanfonas-ficha,
+.sessao-perigo .sanfonas-ficha { margin-top: 0; }
+.sessao-perigo .sanfona-ficha {
+  border-color: rgb(217 106 106 / .35);
+  background: rgb(217 106 106 / .05);
+}
+.sessao-perigo .sanfona-ficha.aberta { border-color: rgb(217 106 106 / .5); }
+
+/* Os painéis viram o corpo da sanfona: sem moldura interna duplicada. */
+.sanfona-conteudo .painel-dnd {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.sanfona-conteudo .painel-dnd > h2,
+.sanfona-conteudo .painel-dnd .cronometro-topo > h2 { display: none; }
+.sanfona-conteudo .painel-dnd > .texto-dnd:first-of-type { margin-top: 0; }
+.sanfona-conteudo > div[id] { scroll-margin-top: 8rem; }
 
 .status-tempo-real {
   display: inline-flex;
@@ -3610,23 +3620,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   }
   .pagina-sessao-mestre .sessao-perigo { grid-column: 1 / -1; margin-top: 1.25rem; }
   .pagina-sessao-mestre .atalhos-sessao-mobile { display: none; }
-}
-
-@media (min-width: 70rem) {
-  .mesa-ao-vivo.em-andamento {
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 1fr);
-    grid-template-areas:
-      'mesa iniciativa'
-      'combate rolagens';
-    gap: 1.25rem;
-    align-items: start;
-  }
-  .mesa-ao-vivo.em-andamento .area-mesa { grid-area: mesa; }
-  .mesa-ao-vivo.em-andamento .area-iniciativa { grid-area: iniciativa; }
-  .mesa-ao-vivo.em-andamento .area-combate { grid-area: combate; }
-  .mesa-ao-vivo.em-andamento .area-rolagens { grid-area: rolagens; }
-  .mesa-ao-vivo.em-andamento .painel-dnd { margin-bottom: 0; }
 }
 
 /* ---------- Mural de imagens e projetor da sessão ---------- */
@@ -3980,7 +3973,6 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .condicoes-rapidas button:disabled { opacity: .5; cursor: default; }
 
-.rolar-iniciativa { white-space: nowrap; }
 
 .destaque-rolagem {
   display: flex;

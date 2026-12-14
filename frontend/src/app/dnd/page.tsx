@@ -266,7 +266,7 @@ export default async function PaginaDnd() {
         <h2 id="titulo-comeco">Por onde começar</h2>
         <p className="texto-dnd">
           Abra <strong>Minha Ficha</strong> para conferir PV e perícias. Em uma sessão ativa, a aba
-          <strong> Mesa</strong> mostra vida, iniciativa e rolagens ao vivo — e o <strong>Dado rápido</strong>
+          <strong> Mesa</strong> mostra vida, rolagens e o mapa de combate ao vivo — e o <strong>Dado rápido</strong>
           fica sempre à mão.
         </p>
         {podeMestre && (

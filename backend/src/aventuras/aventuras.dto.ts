@@ -1,4 +1,16 @@
-import { IsBoolean, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export class CriarAventuraDto {
   @IsString()
@@ -31,6 +43,23 @@ export class CriarItemTextoDto {
   @IsNotEmpty()
   @MaxLength(120)
   title!: string;
+
+  @IsOptional()
+  @IsUUID()
+  folderId?: string;
+}
+
+export class MoverItemTextoDto {
+  @ValidateIf((_objeto, valor) => valor !== null && valor !== undefined)
+  @IsUUID()
+  folderId?: string | null;
+}
+
+export class PastaTextoDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
 }
 
 export class SalvarItemTextoDto {

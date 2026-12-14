@@ -4,16 +4,16 @@ import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
 import { encerrarSessao, iniciarSessao, vincularAventura } from '../../acoes-sessoes';
-import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type IniciativaMesa, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
+import { normalizarConteudo, type CronometroSessao, type ImagemSessao, type LinhaMesa, type MapaCombate, type MapaXp, type ProjecaoSessao, type Rolagem } from '../../dados-ficha';
 import { FormularioConvite } from '../../formulario-convite';
 import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
 import { GaleriaSessao } from '../../galeria-sessao';
 import { MapaCombate as MapaDoCombate } from '../../mapa-combate';
 import { NotasMesa } from '../../notas-mesa';
-import { PainelIniciativa } from '../../painel-iniciativa';
 import { PainelCronometro } from '../../painel-cronometro';
 import { PainelMesa } from '../../painel-mesa';
 import { PainelRolagens } from '../../painel-rolagens';
+import { Sanfonas, type SecaoSanfona } from '../../sanfonas';
 import { StatusTempoReal } from '../../status-tempo-real';
 import { AtualizacaoPeriodica } from '../../atualizacao-periodica';
 
@@ -37,7 +37,6 @@ type DetalheSessao = {
   members: Conta[];
   pendingInvites: { id: string; userId: string; name: string; email: string; createdAt: string }[];
   board: LinhaMesa[];
-  initiative: IniciativaMesa;
   notes: string | null;
   xp: MapaXp | null;
   rolls: Rolagem[];
@@ -53,6 +52,12 @@ function rotuloStatus(status: StatusSessao) {
   if (status === 'active') return 'Em andamento';
   if (status === 'finished') return 'Encerrada';
   return 'Agendada';
+}
+
+function resumirTexto(texto: string | null | undefined, limite = 80) {
+  const limpo = (texto ?? '').replace(/\s+/g, ' ').trim();
+  if (!limpo) return '';
+  return limpo.length > limite ? `${limpo.slice(0, limite).trimEnd()}…` : limpo;
 }
 
 function formatarDataHora(iso: string) {
@@ -129,71 +134,32 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
     ...sessao.members.map((membro) => ({ id: membro.id, name: membro.name })),
   ];
 
-  return (
-    <main className={`pagina-dnd ${sessao.isOwner ? 'pagina-sessao-mestre' : 'pagina-sessao-jogador'}`}>
-      <AtualizacaoPeriodica ativo={sessao.status !== 'finished'} intervalo={4000} />
-      <header className={`cabecalho-ficha cabecalho-sessao ${sessao.status}`}>
-        <div className="identidade-ficha">
-          <p className="rotulo-dnd">Sessão</p>
-          <h1>{sessao.name}</h1>
-          <p className="meta-ficha">
-            Mestre: {sessao.ownerName} · criada em {formatarData(sessao.createdAt)}
-          </p>
-          <ul className="chips-ficha">
-            <li className={`chip-ficha chip-status ${sessao.status}`}>{rotuloStatus(sessao.status)}</li>
-            {sessao.status === 'active' && (
-              <li className="chip-ficha chip-ao-vivo">
-                <span className="ponto-ao-vivo" aria-hidden="true" /> Ao vivo agora
-              </li>
-            )}
-            <li className="chip-ficha">{participantes.length} na mesa</li>
-            {sessao.startsAt && (
-              <li className="chip-ficha">Início previsto: {formatarDataHora(sessao.startsAt)}</li>
-            )}
-            <li className="chip-ficha">
-              {sessao.adventureId ? (
-                sessao.isOwner ? (
-                  <Link href={`/dnd/aventuras/${sessao.adventureId}`}>Aventura: {sessao.adventureName}</Link>
-                ) : (
-                  <>Aventura: {sessao.adventureName}</>
-                )
-              ) : (
-                'Sem aventura vinculada'
-              )}
-            </li>
-            <li className="chip-ficha chip-tempo-real">
-              <StatusTempoReal />
-            </li>
-          </ul>
-        </div>
-        <Link href="/dnd/sessoes" className="botao-dnd-secundario cabecalho-acao">Voltar</Link>
-      </header>
+  const totalParticipantes = sessao.members.length + 1;
+  const totalImagens = sessao.images?.length ?? 0;
+  const totalTokens = sessao.combatMap?.tokens.length ?? 0;
+  const resumoNotas = resumirTexto(sessao.notes) || 'O mestre ainda não escreveu notas';
+  const resumoAnotacoes = resumirTexto(notas) || 'Registre itens, lembretes e planos';
+  const cronometroAtivo = Boolean(sessao.timer?.startedAt);
+  const cronometroEncerrado = Boolean(sessao.timer?.endedAt);
+  const rotuloCronometro = cronometroEncerrado
+    ? 'Sessão encerrada · resumo do tempo'
+    : sessao.timer?.runningSince
+      ? 'Cronômetro rodando'
+      : cronometroAtivo
+        ? 'Cronômetro pausado'
+        : 'Cronômetro não iniciado';
 
-      <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da sessão">
-        {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && <a href="#cronometro">Tempo</a>}
-        <a href="#notas">Notas</a>
-        <a href="#galeria">Imagens</a>
-        {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
-        {(sessao.status === 'active' || sessao.initiative) && <a href="#iniciativa">Iniciativa</a>}
-        {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
-        {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}
-      </nav>
+  const secoesPrincipais: SecaoSanfona[] = [];
 
-      <div className="sessao-grade">
-        <div className="sessao-principal">
-
-      {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && (
-        <PainelCronometro
-          sessaoId={sessao.id}
-          isOwner={sessao.isOwner}
-          status={sessao.status}
-          cronometro={sessao.timer}
-        />
-      )}
-
-      {sessao.status === 'scheduled' && (
-        <section className="painel-dnd destaque-notas" aria-labelledby="titulo-notas-sessao">
-          <h2 id="titulo-notas-sessao">Anotações antes do início</h2>
+  if (sessao.status === 'scheduled') {
+    secoesPrincipais.push({
+      id: 'anotacoes',
+      rotulo: 'Suas anotações',
+      icone: '📔',
+      resumo: resumoAnotacoes,
+      abertaPorPadrao: true,
+      conteudo: (
+        <div id="anotacoes" className="destaque-notas">
           <p className="texto-dnd">
             Suas anotações ficam em destaque até a sessão começar — e podem ser escritas a qualquer momento.
           </p>
@@ -208,71 +174,22 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
           <div className="acoes-formulario">
             <Link href="/dnd/minha-ficha#anotacoes" className="botao-dnd">Escrever anotações</Link>
           </div>
-        </section>
-      )}
+        </div>
+      ),
+    });
+  }
 
-      <div id="notas">
-        <NotasMesa sessaoId={sessao.id} isOwner={sessao.isOwner} notes={sessao.notes} />
-      </div>
-
-      <div id="galeria">
-        <GaleriaSessao
-          sessaoId={sessao.id}
-          isOwner={sessao.isOwner}
-          imagens={sessao.images ?? []}
-          projecao={sessao.projection ?? null}
-        />
-      </div>
-
-      <div className={`mesa-ao-vivo ${sessao.status === 'active' ? 'em-andamento' : ''}`}>
-        {sessao.status === 'active' && (
-          <div className="area-mesa" id="mesa">
-            <section className="painel-dnd" aria-labelledby="titulo-mesa">
-              <h2 id="titulo-mesa">
-                Na mesa <span className="chip-status active">ao vivo</span>
-              </h2>
-              <p className="texto-dnd">
-                Vida e condições de todos os jogadores atualizam em tempo real. O mestre aplica dano e
-                condições direto daqui; cada mudança também chega ao próprio jogador.
-              </p>
-              <PainelMesa
-                sessaoId={sessao.id}
-                usuarioId={usuario.id}
-                isOwner={sessao.isOwner}
-                board={sessao.board}
-                xp={sessao.xp}
-              />
-            </section>
-          </div>
-        )}
-
-        {(sessao.status === 'active' || sessao.initiative) && (
-          <div className="area-iniciativa" id="iniciativa">
-            <PainelIniciativa sessaoId={sessao.id} isOwner={sessao.isOwner} iniciativa={sessao.initiative} />
-          </div>
-        )}
-
-        {sessao.status === 'active' && (
-          <div className="area-rolagens" id="rolagens">
-            <PainelRolagens sessaoId={sessao.id} rolagens={sessao.rolls} />
-          </div>
-        )}
-
-        {(sessao.status === 'active' || sessao.isOwner) && (
-          <div className="area-combate" id="combate">
-            <MapaDoCombate
-              sessaoId={sessao.id}
-              isOwner={sessao.isOwner}
-              mapa={sessao.combatMap}
-              participantes={participantes}
-            />
-          </div>
-        )}
-      </div>
-
-      {sessao.isOwner && (sessao.status === 'scheduled' || sessao.status === 'active') && (
-        <section className="painel-dnd" aria-labelledby="titulo-gerenciar">
-          <h2 id="titulo-gerenciar">Gerenciar sessão</h2>
+  if (sessao.isOwner && (sessao.status === 'scheduled' || sessao.status === 'active')) {
+    secoesPrincipais.push({
+      id: 'gerenciar',
+      rotulo: 'Gerenciar sessão',
+      icone: '⚙️',
+      resumo: sessao.status === 'scheduled'
+        ? 'Iniciar a sessão e vincular a aventura'
+        : 'Encerrar a sessão e ajustar a aventura',
+      abertaPorPadrao: sessao.status === 'scheduled',
+      conteudo: (
+        <div id="gerenciar">
           <p className="texto-dnd">
             {sessao.status === 'scheduled'
               ? 'Enquanto a sessão não iniciar, a edição de fichas fica bloqueada para os jogadores.'
@@ -319,18 +236,129 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
               Você ainda não tem aventuras. <Link href="/dnd/aventuras">Crie uma aventura</Link> para vincular a esta sessão.
             </p>
           )}
-        </section>
-      )}
-
         </div>
+      ),
+    });
+  }
 
-        <aside className="sessao-lateral" aria-label="Jogadores e convites da sessão">
+  if (sessao.status === 'active') {
+    secoesPrincipais.push({
+      id: 'mesa',
+      rotulo: 'Mesa ao vivo',
+      icone: '❤️',
+      resumo: `${sessao.board.length} personagens · vida e condições`,
+      abertaPorPadrao: true,
+      conteudo: (
+        <div id="mesa">
+          <p className="texto-dnd">
+            Vida e condições de todos os jogadores atualizam em tempo real. O mestre aplica dano e
+            condições direto daqui; cada mudança também chega ao próprio jogador.
+          </p>
+          <PainelMesa
+            sessaoId={sessao.id}
+            usuarioId={usuario.id}
+            isOwner={sessao.isOwner}
+            board={sessao.board}
+            xp={sessao.xp}
+          />
+        </div>
+      ),
+    });
 
-      <section className="painel-dnd" aria-labelledby="titulo-membros">
-        <h2 id="titulo-membros">
-          Jogadores
-          <span className="contador-dnd">{sessao.members.length + 1}</span>
-        </h2>
+    secoesPrincipais.push({
+      id: 'rolagens',
+      rotulo: 'Rolagens',
+      icone: '🎲',
+      resumo: sessao.rolls.length > 0
+        ? `${sessao.rolls.length} rolagens recentes`
+        : 'Role dados para a mesa inteira',
+      abertaPorPadrao: true,
+      conteudo: (
+        <div id="rolagens">
+          <PainelRolagens sessaoId={sessao.id} rolagens={sessao.rolls} />
+        </div>
+      ),
+    });
+  }
+
+  if (sessao.status === 'active' || sessao.isOwner) {
+    secoesPrincipais.push({
+      id: 'combate',
+      rotulo: 'Mapa de combate',
+      icone: '🗺️',
+      resumo: totalTokens > 0
+        ? `${totalTokens} tokens posicionados`
+        : 'Posicione jogadores e inimigos',
+      conteudo: (
+        <div id="combate">
+          <MapaDoCombate
+            sessaoId={sessao.id}
+            isOwner={sessao.isOwner}
+            mapa={sessao.combatMap}
+            participantes={participantes}
+          />
+        </div>
+      ),
+    });
+  }
+
+  secoesPrincipais.push({
+    id: 'galeria',
+    rotulo: 'Imagens e projetor',
+    icone: '🖼️',
+    resumo: totalImagens > 0
+      ? `${totalImagens} ${totalImagens === 1 ? 'imagem no mural' : 'imagens no mural'}`
+      : 'Mural de mapas, retratos e pistas',
+    conteudo: (
+      <div id="galeria">
+        <GaleriaSessao
+          sessaoId={sessao.id}
+          isOwner={sessao.isOwner}
+          imagens={sessao.images ?? []}
+          projecao={sessao.projection ?? null}
+        />
+      </div>
+    ),
+  });
+
+  secoesPrincipais.push({
+    id: 'notas',
+    rotulo: 'Notas da mesa',
+    icone: '📝',
+    resumo: resumoNotas,
+    conteudo: (
+      <div id="notas">
+        <NotasMesa sessaoId={sessao.id} isOwner={sessao.isOwner} notes={sessao.notes} />
+      </div>
+    ),
+  });
+
+  if (sessao.isOwner || sessao.timer || sessao.status === 'finished') {
+    secoesPrincipais.push({
+      id: 'cronometro',
+      rotulo: sessao.status === 'finished' ? 'Resumo da sessão' : 'Cronômetro',
+      icone: '⏱️',
+      resumo: rotuloCronometro,
+      abertaPorPadrao: sessao.status === 'finished' || Boolean(sessao.timer?.runningSince),
+      conteudo: (
+        <PainelCronometro
+          sessaoId={sessao.id}
+          isOwner={sessao.isOwner}
+          status={sessao.status}
+          cronometro={sessao.timer}
+        />
+      ),
+    });
+  }
+
+  const secoesLateral: SecaoSanfona[] = [
+    {
+      id: 'jogadores',
+      rotulo: 'Jogadores',
+      icone: '👥',
+      resumo: `${totalParticipantes} na mesa`,
+      abertaPorPadrao: true,
+      conteudo: (
         <div className="lista-fichas">
           <div className="linha-ficha">
             <span className="detalhes-ficha">
@@ -349,11 +377,21 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
             </div>
           ))}
         </div>
-      </section>
+      ),
+    },
+  ];
 
-      {sessao.isOwner && (
-        <section className="painel-dnd" aria-labelledby="titulo-convites-sessao">
-          <h2 id="titulo-convites-sessao">Convidar jogador</h2>
+  if (sessao.isOwner) {
+    secoesLateral.push({
+      id: 'convites',
+      rotulo: 'Convidar jogador',
+      icone: '✉️',
+      resumo: sessao.pendingInvites.length > 0
+        ? `${sessao.pendingInvites.length} ${sessao.pendingInvites.length === 1 ? 'convite pendente' : 'convites pendentes'}`
+        : 'Convide participantes para a mesa',
+      abertaPorPadrao: sessao.pendingInvites.length > 0,
+      conteudo: (
+        <div>
           {diretorio.length > 0 ? (
             <FormularioConvite sessaoId={sessao.id} usuarios={diretorio} />
           ) : (
@@ -376,27 +414,100 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
               </div>
             </>
           )}
-        </section>
-      )}
+        </div>
+      ),
+    });
+  }
 
+  const secoesPerigo: SecaoSanfona[] = sessao.isOwner
+    ? [
+        {
+          id: 'excluir',
+          rotulo: 'Excluir sessão',
+          icone: '⚠️',
+          resumo: 'Ação permanente — não pode ser desfeita',
+          conteudo: (
+            <div className="zona-perigo">
+              <p className="texto-dnd">
+                {sessao.status === 'finished'
+                  ? 'A sessão já foi encerrada. Excluí-la apaga todo o conteúdo criado nela.'
+                  : 'Esta ação remove a sessão e tudo o que foi criado nela. Não pode ser desfeita.'}
+              </p>
+              <div className="acoes-formulario">
+                <FormularioExcluirSessao
+                  sessaoId={sessao.id}
+                  confirmacao={`Excluir a sessão "${sessao.name}" e todo o conteúdo dela? Esta ação não pode ser desfeita.`}
+                />
+              </div>
+            </div>
+          ),
+        },
+      ]
+    : [];
+
+  return (
+    <main className={`pagina-dnd ${sessao.isOwner ? 'pagina-sessao-mestre' : 'pagina-sessao-jogador'}`}>
+      <AtualizacaoPeriodica ativo={sessao.status !== 'finished'} intervalo={4000} />
+      <header className={`cabecalho-ficha cabecalho-sessao ${sessao.status}`}>
+        <div className="identidade-ficha">
+          <p className="rotulo-dnd">Sessão</p>
+          <h1>{sessao.name}</h1>
+          <p className="meta-ficha">
+            Mestre: {sessao.ownerName} · criada em {formatarData(sessao.createdAt)}
+          </p>
+          <ul className="chips-ficha">
+            <li className={`chip-ficha chip-status ${sessao.status}`}>{rotuloStatus(sessao.status)}</li>
+            {sessao.status === 'active' && (
+              <li className="chip-ficha chip-ao-vivo">
+                <span className="ponto-ao-vivo" aria-hidden="true" /> Ao vivo agora
+              </li>
+            )}
+            <li className="chip-ficha">{participantes.length} na mesa</li>
+            {sessao.startsAt && (
+              <li className="chip-ficha">Início previsto: {formatarDataHora(sessao.startsAt)}</li>
+            )}
+            <li className="chip-ficha">
+              {sessao.adventureId ? (
+                sessao.isOwner ? (
+                  <Link href={`/dnd/aventuras/${sessao.adventureId}`}>Aventura: {sessao.adventureName}</Link>
+                ) : (
+                  <>Aventura: {sessao.adventureName}</>
+                )
+              ) : (
+                'Sem aventura vinculada'
+              )}
+            </li>
+            <li className="chip-ficha chip-tempo-real">
+              <StatusTempoReal />
+            </li>
+          </ul>
+        </div>
+        <Link href="/dnd/sessoes" className="botao-dnd-secundario cabecalho-acao">Voltar</Link>
+      </header>
+
+      <nav className="atalhos-sessao-mobile" aria-label="Ir para uma seção da sessão">
+        {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
+        {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
+        {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}
+        <a href="#galeria">Imagens</a>
+        <a href="#notas">Notas</a>
+        {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && <a href="#cronometro">Tempo</a>}
+      </nav>
+
+      <div className="sessao-grade">
+        <div className="sessao-principal">
+          <Sanfonas secoes={secoesPrincipais} />
+        </div>
+
+        <aside className="sessao-lateral" aria-label="Jogadores e convites da sessão">
+          <Sanfonas secoes={secoesLateral} />
         </aside>
 
         {sessao.isOwner && (
-          <section className="painel-dnd zona-perigo sessao-perigo" aria-labelledby="titulo-excluir-sessao">
-          <h2 id="titulo-excluir-sessao">Excluir sessão</h2>
-          <p className="texto-dnd">
-            {sessao.status === 'finished'
-              ? 'A sessão já foi encerrada. Excluí-la apaga convites, condições, XP, rolagens, chat, notas e o mapa de combate.'
-              : 'Esta ação remove a sessão e tudo o que foi criado nela. Não pode ser desfeita.'}
-          </p>
-          <div className="acoes-formulario">
-            <FormularioExcluirSessao
-              sessaoId={sessao.id}
-              confirmacao={`Excluir a sessão "${sessao.name}" e todo o conteúdo dela? Esta ação não pode ser desfeita.`}
-            />
+          <div className="sessao-perigo">
+            <Sanfonas secoes={secoesPerigo} />
           </div>
-        </section>
-      )}
+        )}
       </div>
     </main>
   );

@@ -137,6 +137,7 @@ export async function criarItemTexto(formulario: FormData) {
 
   const aventuraId = lerTexto(formulario, 'aventuraId');
   const titulo = lerTexto(formulario, 'title').trim();
+  const folderId = lerTexto(formulario, 'folderId');
   if (!aventuraId) comErro('/dnd/aventuras', 'Aventura inválida.');
   if (!titulo || titulo.length > 120) {
     comErro(`/dnd/aventuras/${aventuraId}`, 'Informe um título de até 120 caracteres.');
@@ -145,7 +146,7 @@ export async function criarItemTexto(formulario: FormData) {
   const resposta = await requisitarApi(`/adventures/${encodeURIComponent(aventuraId)}/items`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: titulo }),
+    body: JSON.stringify(folderId ? { title: titulo, folderId } : { title: titulo }),
   }, token).catch(() => null);
   if (resposta?.status === 401) redirect('/login');
   if (!resposta?.ok) {
@@ -155,6 +156,110 @@ export async function criarItemTexto(formulario: FormData) {
   const item = await resposta.json() as { id: string };
   revalidatePath(`/dnd/aventuras/${aventuraId}`);
   redirect(`/dnd/aventuras/${aventuraId}/itens/${item.id}`);
+}
+
+export async function criarPastaTexto(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const aventuraId = lerTexto(formulario, 'aventuraId');
+  const nome = lerTexto(formulario, 'name').trim();
+  if (!aventuraId) comErro('/dnd/aventuras', 'Aventura inválida.');
+  if (!nome || nome.length > 120) {
+    comErro(`/dnd/aventuras/${aventuraId}`, 'Informe um nome de pasta de até 120 caracteres.');
+  }
+
+  const resposta = await requisitarApi(`/adventures/${encodeURIComponent(aventuraId)}/text-folders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: nome }),
+  }, token).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (!resposta?.ok) {
+    comErro(`/dnd/aventuras/${aventuraId}`, await mensagemDaResposta(resposta, 'Não foi possível criar a pasta.'));
+  }
+
+  revalidatePath(`/dnd/aventuras/${aventuraId}`);
+  redirect(`/dnd/aventuras/${aventuraId}`);
+}
+
+export async function renomearPastaTexto(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const aventuraId = lerTexto(formulario, 'aventuraId');
+  const pastaId = lerTexto(formulario, 'pastaId');
+  const nome = lerTexto(formulario, 'name').trim();
+  if (!aventuraId || !pastaId) comErro('/dnd/aventuras', 'Pasta inválida.');
+  if (!nome || nome.length > 120) {
+    comErro(`/dnd/aventuras/${aventuraId}`, 'Informe um nome de pasta de até 120 caracteres.');
+  }
+
+  const resposta = await requisitarApi(
+    `/adventures/${encodeURIComponent(aventuraId)}/text-folders/${encodeURIComponent(pastaId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: nome }),
+    },
+    token,
+  ).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (!resposta?.ok) {
+    comErro(`/dnd/aventuras/${aventuraId}`, await mensagemDaResposta(resposta, 'Não foi possível renomear a pasta.'));
+  }
+
+  revalidatePath(`/dnd/aventuras/${aventuraId}`);
+  redirect(`/dnd/aventuras/${aventuraId}`);
+}
+
+export async function excluirPastaTexto(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const aventuraId = lerTexto(formulario, 'aventuraId');
+  const pastaId = lerTexto(formulario, 'pastaId');
+  if (!aventuraId || !pastaId) comErro('/dnd/aventuras', 'Pasta inválida.');
+
+  const resposta = await requisitarApi(
+    `/adventures/${encodeURIComponent(aventuraId)}/text-folders/${encodeURIComponent(pastaId)}`,
+    { method: 'DELETE' },
+    token,
+  ).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (!resposta?.ok) {
+    comErro(`/dnd/aventuras/${aventuraId}`, await mensagemDaResposta(resposta, 'Não foi possível excluir a pasta.'));
+  }
+
+  revalidatePath(`/dnd/aventuras/${aventuraId}`);
+  redirect(`/dnd/aventuras/${aventuraId}`);
+}
+
+export async function moverItemTexto(formulario: FormData) {
+  const token = await obterTokenSessao();
+  if (!token) redirect('/login');
+
+  const aventuraId = lerTexto(formulario, 'aventuraId');
+  const itemId = lerTexto(formulario, 'itemId');
+  const folderId = lerTexto(formulario, 'folderId');
+  if (!aventuraId || !itemId) comErro('/dnd/aventuras', 'Arquivo inválido.');
+
+  const resposta = await requisitarApi(
+    `/adventures/${encodeURIComponent(aventuraId)}/items/${encodeURIComponent(itemId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderId: folderId || null }),
+    },
+    token,
+  ).catch(() => null);
+  if (resposta?.status === 401) redirect('/login');
+  if (!resposta?.ok) {
+    comErro(`/dnd/aventuras/${aventuraId}`, await mensagemDaResposta(resposta, 'Não foi possível mover o arquivo.'));
+  }
+
+  revalidatePath(`/dnd/aventuras/${aventuraId}`);
+  redirect(`/dnd/aventuras/${aventuraId}`);
 }
 
 export async function salvarItemTexto(_estado: EstadoAventura, formulario: FormData): Promise<EstadoAventura> {

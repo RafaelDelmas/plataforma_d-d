@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../../infraestrutura/sessao';
-import { mapearCriaturasApi, type CriaturaBestiarioApi } from '../../../dados-bestiario';
+import { criaturasBestiario, mapearCriaturasApi, type CriaturaBestiarioApi } from '../../../dados-bestiario';
 import type { Aventura, EntidadeAventura } from '../../../dados-aventuras';
 import { CatalogoEntidades } from './catalogo-entidades';
 
@@ -46,8 +46,8 @@ export default async function PaginaEntidades({
 
   const entidades: EntidadeAventura[] = respostaEntidades?.ok ? await respostaEntidades.json() : [];
   const criaturas = respostaCriaturas?.ok
-    ? mapearCriaturasApi(await respostaCriaturas.json() as CriaturaBestiarioApi[])
-    : [];
+    ? [...criaturasBestiario, ...mapearCriaturasApi(await respostaCriaturas.json() as CriaturaBestiarioApi[])]
+    : criaturasBestiario;
 
   return (
     <main className="pagina-dnd">

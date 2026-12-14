@@ -176,6 +176,13 @@
       "when": 1797177468463,
       "tag": "0024_galeria_sessao",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797253303969,
+      "tag": "0025_pastas_texto_aventura",
+      "breakpoints": true
     }
   ]
 }

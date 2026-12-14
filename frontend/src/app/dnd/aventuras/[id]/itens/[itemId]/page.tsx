@@ -12,11 +12,14 @@ export const metadata: Metadata = { title: 'Arquivo | D&D' };
 
 export default async function PaginaArquivoAventura({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string; itemId: string }>;
+  searchParams: Promise<{ visualizar?: string }>;
 }) {
   await exigirUsuario();
   const { id, itemId } = await params;
+  const { visualizar } = await searchParams;
   const token = await obterTokenSessao();
 
   const [respostaAventura, respostaItem] = await Promise.all([
@@ -46,7 +49,9 @@ export default async function PaginaArquivoAventura({
         <p className="rotulo-dnd">Arquivo de texto</p>
         <h1>{item.title}</h1>
         <p className="introducao-dnd">
-          Use a barra de formatação para títulos, listas e ênfases, ou alterne para o modo Markdown e escreva com a sintaxe. O conteúdo é salvo dentro da aventura.
+          Use a barra de formatação para títulos, listas, ênfases e links. O botão <strong>Link</strong> permite
+          apontar para outro texto ou imagem desta aventura. Alterne para <strong>Visualizar</strong> para abrir
+          os links e conferir o resultado.
         </p>
       </header>
 
@@ -57,6 +62,12 @@ export default async function PaginaArquivoAventura({
           itemId={itemId}
           tituloInicial={item.title}
           conteudoInicial={item.content ?? ''}
+          alvos={(aventura?.items ?? []).map((alvo) => ({
+            id: alvo.id,
+            title: alvo.title,
+            type: alvo.type,
+          }))}
+          modoInicial={visualizar === '1' ? 'visualizar' : 'html'}
         />
       </section>
 

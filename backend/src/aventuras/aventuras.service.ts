@@ -12,7 +12,7 @@ import { dirname, resolve, sep } from 'node:path';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { isUUID } from 'class-validator';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { aventuras, entidadesAventura, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
+import { aventuras, entidadesAventura, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, pastasTextoAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
 import { ServicoS3 } from '../armazenamento/s3.service.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
 import { ITENS_CATALOGO_PADRAO } from './itens-padrao.js';
@@ -23,6 +23,8 @@ import type {
   EntidadeDto,
   FavoritarAventuraDto,
   ItemCatalogoDto,
+  MoverItemTextoDto,
+  PastaTextoDto,
   RenomearAventuraDto,
   SalvarItemTextoDto,
 } from './aventuras.dto.js';
@@ -31,6 +33,7 @@ const colunasItem = {
   id: itensAventura.id,
   type: itensAventura.tipo,
   title: itensAventura.titulo,
+  folderId: itensAventura.pastaId,
   mime: itensAventura.imagemMime,
   size: itensAventura.imagemTamanho,
   createdAt: itensAventura.criadoEm,
@@ -140,17 +143,42 @@ export class ServicoAventuras {
       });
 
     try {
-      // Textos: copia o HTML já sanitizado. Imagens não entram na cópia.
+      // Pastas de texto: a cópia recebe pastas novas e os itens são remapeados.
+      const pastasTexto = await this.servicoBanco.banco
+        .select({ id: pastasTextoAventura.id, nome: pastasTextoAventura.nome })
+        .from(pastasTextoAventura)
+        .where(eq(pastasTextoAventura.aventuraId, aventuraId));
+      const mapaPastasTexto = new Map<string, string>();
+      if (pastasTexto.length > 0) {
+        const novasPastas = pastasTexto.map((pasta) => ({
+          id: randomUUID(),
+          aventuraId: nova.id,
+          nome: pasta.nome,
+        }));
+        await this.servicoBanco.banco.insert(pastasTextoAventura).values(novasPastas);
+        pastasTexto.forEach((pasta, indice) => mapaPastasTexto.set(pasta.id, novasPastas[indice].id));
+      }
+
+      // Textos: copia o HTML já sanitizado e reaponta os links internos para os novos ids.
       const itens = await this.servicoBanco.banco
-        .select({ titulo: itensAventura.titulo, conteudoHtml: itensAventura.conteudoHtml })
+        .select({
+          id: itensAventura.id,
+          pastaId: itensAventura.pastaId,
+          titulo: itensAventura.titulo,
+          conteudoHtml: itensAventura.conteudoHtml,
+        })
         .from(itensAventura)
         .where(and(eq(itensAventura.aventuraId, aventuraId), eq(itensAventura.tipo, 'text')));
+      const mapaItensTexto = new Map<string, string>();
       if (itens.length > 0) {
+        for (const item of itens) mapaItensTexto.set(item.id, randomUUID());
         await this.servicoBanco.banco.insert(itensAventura).values(itens.map((item) => ({
+          id: mapaItensTexto.get(item.id)!,
           aventuraId: nova.id,
+          pastaId: item.pastaId ? mapaPastasTexto.get(item.pastaId) ?? null : null,
           tipo: 'text',
           titulo: item.titulo,
-          conteudoHtml: item.conteudoHtml ?? '',
+          conteudoHtml: this.remapearLinksTexto(item.conteudoHtml, aventuraId, nova.id, mapaItensTexto),
         })));
       }
 
@@ -229,7 +257,7 @@ export class ServicoAventuras {
         await this.servicoBanco.banco.insert(itensCatalogoAventura).values(novosItens);
       }
 
-      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaEntidades, mapaItens);
+      const mapCount = await this.duplicarMapas(aventuraId, nova.id, mapaEntidades, mapaItens, mapaItensTexto);
 
       return {
         ...nova,
@@ -253,17 +281,30 @@ export class ServicoAventuras {
 
   async obter(usuarioId: string, aventuraId: string) {
     const aventura = await this.exigirDono(usuarioId, aventuraId);
-    const itens = await this.servicoBanco.banco
-      .select(colunasItem)
-      .from(itensAventura)
-      .where(eq(itensAventura.aventuraId, aventuraId))
-      .orderBy(itensAventura.criadoEm);
+    const [itens, pastas] = await Promise.all([
+      this.servicoBanco.banco
+        .select(colunasItem)
+        .from(itensAventura)
+        .where(eq(itensAventura.aventuraId, aventuraId))
+        .orderBy(itensAventura.criadoEm),
+      this.servicoBanco.banco
+        .select({
+          id: pastasTextoAventura.id,
+          name: pastasTextoAventura.nome,
+          createdAt: pastasTextoAventura.criadoEm,
+          updatedAt: pastasTextoAventura.atualizadoEm,
+        })
+        .from(pastasTextoAventura)
+        .where(eq(pastasTextoAventura.aventuraId, aventuraId))
+        .orderBy(pastasTextoAventura.nome),
+    ]);
     return {
       id: aventura.id,
       name: aventura.nome,
       favorite: aventura.favorito,
       createdAt: aventura.criadoEm,
       updatedAt: aventura.atualizadoEm,
+      folders: pastas,
       items: itens,
     };
   }
@@ -309,10 +350,12 @@ export class ServicoAventuras {
 
   async criarTexto(usuarioId: string, aventuraId: string, dados: CriarItemTextoDto) {
     await this.exigirDono(usuarioId, aventuraId);
+    if (dados.folderId) await this.exigirPasta(aventuraId, dados.folderId);
     const [item] = await this.servicoBanco.banco
       .insert(itensAventura)
       .values({
         aventuraId,
+        pastaId: dados.folderId ?? null,
         tipo: 'text',
         titulo: dados.title.trim(),
         conteudoHtml: '',
@@ -320,6 +363,75 @@ export class ServicoAventuras {
       .returning(colunasItem);
     await this.tocarAventura(aventuraId);
     return item;
+  }
+
+  async moverTexto(usuarioId: string, aventuraId: string, itemId: string, dados: MoverItemTextoDto) {
+    await this.exigirDono(usuarioId, aventuraId);
+    if (!isUUID(itemId)) throw new NotFoundException('Arquivo de texto não encontrado.');
+    if (dados.folderId) await this.exigirPasta(aventuraId, dados.folderId);
+    const [item] = await this.servicoBanco.banco
+      .update(itensAventura)
+      .set({ pastaId: dados.folderId ?? null, atualizadoEm: new Date() })
+      .where(and(
+        eq(itensAventura.id, itemId),
+        eq(itensAventura.aventuraId, aventuraId),
+        eq(itensAventura.tipo, 'text'),
+      ))
+      .returning(colunasItem);
+    if (!item) throw new NotFoundException('Arquivo de texto não encontrado.');
+    await this.tocarAventura(aventuraId);
+    return item;
+  }
+
+  async criarPastaTexto(usuarioId: string, aventuraId: string, dados: PastaTextoDto) {
+    await this.exigirDono(usuarioId, aventuraId);
+    const [pasta] = await this.servicoBanco.banco
+      .insert(pastasTextoAventura)
+      .values({ aventuraId, nome: dados.name.trim() })
+      .returning({
+        id: pastasTextoAventura.id,
+        name: pastasTextoAventura.nome,
+        createdAt: pastasTextoAventura.criadoEm,
+        updatedAt: pastasTextoAventura.atualizadoEm,
+      });
+    await this.tocarAventura(aventuraId);
+    return pasta;
+  }
+
+  async renomearPastaTexto(usuarioId: string, aventuraId: string, pastaId: string, dados: PastaTextoDto) {
+    await this.exigirDono(usuarioId, aventuraId);
+    if (!isUUID(pastaId)) throw new NotFoundException('Pasta não encontrada.');
+    const [pasta] = await this.servicoBanco.banco
+      .update(pastasTextoAventura)
+      .set({ nome: dados.name.trim(), atualizadoEm: new Date() })
+      .where(and(
+        eq(pastasTextoAventura.id, pastaId),
+        eq(pastasTextoAventura.aventuraId, aventuraId),
+      ))
+      .returning({
+        id: pastasTextoAventura.id,
+        name: pastasTextoAventura.nome,
+        createdAt: pastasTextoAventura.criadoEm,
+        updatedAt: pastasTextoAventura.atualizadoEm,
+      });
+    if (!pasta) throw new NotFoundException('Pasta não encontrada.');
+    await this.tocarAventura(aventuraId);
+    return pasta;
+  }
+
+  async excluirPastaTexto(usuarioId: string, aventuraId: string, pastaId: string) {
+    await this.exigirDono(usuarioId, aventuraId);
+    if (!isUUID(pastaId)) throw new NotFoundException('Pasta não encontrada.');
+    const removidas = await this.servicoBanco.banco
+      .delete(pastasTextoAventura)
+      .where(and(
+        eq(pastasTextoAventura.id, pastaId),
+        eq(pastasTextoAventura.aventuraId, aventuraId),
+      ))
+      .returning({ id: pastasTextoAventura.id });
+    if (removidas.length === 0) throw new NotFoundException('Pasta não encontrada.');
+    await this.tocarAventura(aventuraId);
+    return { removed: true };
   }
 
   async obterItem(usuarioId: string, aventuraId: string, itemId: string) {
@@ -641,6 +753,7 @@ export class ServicoAventuras {
     aventuraDestinoId: string,
     mapaEntidades: Map<string, string>,
     mapaItens: Map<string, string>,
+    mapaTextos: Map<string, string>,
   ) {
     const { banco } = this.servicoBanco;
 
@@ -694,7 +807,7 @@ export class ServicoAventuras {
         // Arquivo ausente ou inválido: a cópia fica com um mapa vazio em vez de falhar.
       }
 
-      const remapeados = elements.map((elemento) => this.remapearElemento(elemento, mapaEntidades, mapaIds, mapaItens));
+      const remapeados = elements.map((elemento) => this.remapearElemento(elemento, mapaEntidades, mapaIds, mapaItens, mapaTextos));
       const payload = JSON.stringify({ versao: 2, chao, elements: remapeados }, null, 2);
       await this.gravarLocal(
         `mapas-aventura/${aventuraDestinoId}/${novoId}.json`,
@@ -729,6 +842,7 @@ export class ServicoAventuras {
     mapaEntidades: Map<string, string>,
     mapaIds: Map<string, string>,
     mapaItens: Map<string, string>,
+    mapaTextos: Map<string, string>,
   ): ElementoMapaPessoal {
     let referencia = elemento.referencia ?? null;
     if (referencia?.tipo === 'entidade') {
@@ -742,13 +856,51 @@ export class ServicoAventuras {
       destino = novoMapaId ? { ...destino, mapaId: novoMapaId } : null;
     }
 
+    let texto = elemento.texto ?? null;
+    if (texto) {
+      const novoItemId = mapaTextos.get(texto.itemId);
+      texto = novoItemId ? { ...texto, itemId: novoItemId } : null;
+    }
+
     const lootItems = (elemento.lootItems ?? []).map((item) => {
       if (!item.itemId) return item;
       const novoId = mapaItens.get(item.itemId);
       return novoId ? { ...item, itemId: novoId } : { ...item, itemId: null };
     });
 
-    return { ...elemento, referencia, destino, lootItems };
+    return { ...elemento, referencia, destino, texto, lootItems };
+  }
+
+  private async exigirPasta(aventuraId: string, pastaId: string) {
+    if (!isUUID(pastaId)) throw new NotFoundException('Pasta não encontrada.');
+    const [pasta] = await this.servicoBanco.banco
+      .select({ id: pastasTextoAventura.id })
+      .from(pastasTextoAventura)
+      .where(and(
+        eq(pastasTextoAventura.id, pastaId),
+        eq(pastasTextoAventura.aventuraId, aventuraId),
+      ))
+      .limit(1);
+    if (!pasta) throw new NotFoundException('Pasta não encontrada.');
+  }
+
+  /** Reaponta links internos entre textos da aventura para os ids da cópia. */
+  private remapearLinksTexto(
+    html: string | null,
+    aventuraOrigemId: string,
+    aventuraDestinoId: string,
+    mapaItens: Map<string, string>,
+  ) {
+    if (!html) return html;
+    const origem = aventuraOrigemId.toLowerCase();
+    return html.replace(
+      /\/dnd\/aventuras\/([0-9a-f-]{36})\/itens\/([0-9a-f-]{36})/gi,
+      (original, aventura: string, item: string) => {
+        if (aventura.toLowerCase() !== origem) return original;
+        const novoId = mapaItens.get(item.toLowerCase());
+        return novoId ? `/dnd/aventuras/${aventuraDestinoId}/itens/${novoId}` : original;
+      },
+    );
   }
 
   private tituloDoArquivo(nome: string | undefined) {

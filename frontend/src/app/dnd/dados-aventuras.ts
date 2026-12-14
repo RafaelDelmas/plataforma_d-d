@@ -4,6 +4,7 @@ export type ItemAventura = {
   id: string;
   type: TipoItemAventura;
   title: string;
+  folderId: string | null;
   mime: string | null;
   size: number | null;
   createdAt: string;
@@ -22,12 +23,20 @@ export type ResumoAventura = {
   updatedAt: string;
 };
 
+export type PastaTextoAventura = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Aventura = {
   id: string;
   name: string;
   favorite: boolean;
   createdAt: string;
   updatedAt: string;
+  folders: PastaTextoAventura[];
   items: ItemAventura[];
 };
 

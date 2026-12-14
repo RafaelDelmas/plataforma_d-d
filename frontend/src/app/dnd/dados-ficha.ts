@@ -62,9 +62,6 @@ export type LinhaMesa = {
   conditions: Condicao[];
 };
 
-export type ItemIniciativa = { nome: string; valor: number };
-export type IniciativaMesa = { ordem: ItemIniciativa[]; turno: number } | null;
-
 /** Estado do cronômetro da sessão; o total é calculado no cliente. */
 export type CronometroSessao = {
   startedAt: string | null;
@@ -163,7 +160,7 @@ export type TipoElementoMapa = 'sprite' | 'titulo';
 
 /** Vínculo do elemento com uma criatura do bestiário ou uma entidade da aventura. */
 export type ReferenciaElemento = {
-  tipo: 'criatura' | 'entidade';
+  tipo: 'criatura' | 'entidade' | 'npc';
   /** Id no banco ou `base:<nome>` para as criaturas nativas do bestiário. */
   id: string;
   nome: string;
@@ -172,6 +169,12 @@ export type ReferenciaElemento = {
 /** Direcionamento do elemento para outro mapa (abre em outra janela). */
 export type DestinoElemento = {
   mapaId: string;
+  nome: string;
+};
+
+/** Direcionamento do elemento para um texto da aventura (abre em outra aba). */
+export type TextoElemento = {
+  itemId: string;
   nome: string;
 };
 
@@ -205,6 +208,7 @@ export type ElementoMapa = {
   notes: string | null;
   referencia?: ReferenciaElemento | null;
   destino?: DestinoElemento | null;
+  texto?: TextoElemento | null;
 };
 
 /** Imagem personalizada enviada pelo usuário para usar como sprite no mapa. */

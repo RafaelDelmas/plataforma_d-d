@@ -266,9 +266,20 @@ export const mensagens = pgTable('session_messages', {
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (tabela) => [index('session_messages_session_idx').on(tabela.sessaoId, tabela.criadoEm)]);
 
+// Pastas da biblioteca de textos da aventura. Cada arquivo de texto pode ficar
+// numa pasta ou em "Sem pasta"; excluir a pasta mantém os textos na aventura.
+export const pastasTextoAventura = pgTable('adventure_text_folders', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  aventuraId: uuid('adventure_id').notNull().references(() => aventuras.id, { onDelete: 'cascade' }),
+  nome: varchar('name', { length: 120 }).notNull(),
+  criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (tabela) => [index('adventure_text_folders_adventure_idx').on(tabela.aventuraId)]);
+
 export const itensAventura = pgTable('adventure_items', {
   id: uuid('id').defaultRandom().primaryKey(),
   aventuraId: uuid('adventure_id').notNull().references(() => aventuras.id, { onDelete: 'cascade' }),
+  pastaId: uuid('folder_id').references(() => pastasTextoAventura.id, { onDelete: 'set null' }),
   tipo: varchar('type', { length: 12 }).notNull(),
   titulo: varchar('title', { length: 120 }).notNull(),
   conteudoHtml: text('html_content'),
@@ -279,7 +290,10 @@ export const itensAventura = pgTable('adventure_items', {
   imagemTamanho: integer('image_size'),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (tabela) => [index('adventure_items_adventure_idx').on(tabela.aventuraId, tabela.criadoEm)]);
+}, (tabela) => [
+  index('adventure_items_adventure_idx').on(tabela.aventuraId, tabela.criadoEm),
+  index('adventure_items_folder_idx').on(tabela.pastaId),
+]);
 
 export type TipoItemAventura = 'text' | 'image';
 
@@ -294,7 +308,7 @@ export type TipoElementoMapa = 'sprite' | 'titulo';
 // legível caso o item de origem seja removido. Criaturas nativas do bestiário
 // (sem registro no banco) usam o id "base:<nome>".
 export type ReferenciaElementoMapa = {
-  tipo: 'criatura' | 'entidade';
+  tipo: 'criatura' | 'entidade' | 'npc';
   id: string;
   nome: string;
 };
@@ -303,6 +317,13 @@ export type ReferenciaElementoMapa = {
 // abrir o mapa de destino em outra janela.
 export type DestinoElementoMapa = {
   mapaId: string;
+  nome: string;
+};
+
+// Direcionamento para um arquivo de texto da mesma aventura. `nome` fica
+// gravado para o mapa continuar legível se o texto for removido.
+export type TextoElementoMapa = {
+  itemId: string;
   nome: string;
 };
 
@@ -340,6 +361,7 @@ export type ElementoMapaPessoal = {
   notes: string | null;
   referencia?: ReferenciaElementoMapa | null;
   destino?: DestinoElementoMapa | null;
+  texto?: TextoElementoMapa | null;
 };
 
 export const pastasMapaPessoal = pgTable('personal_map_folders', {

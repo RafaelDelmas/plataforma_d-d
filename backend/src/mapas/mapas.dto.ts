@@ -19,8 +19,8 @@ import {
 export type TipoElementoMapa = 'sprite' | 'titulo';
 
 export class ReferenciaElementoDto {
-  @IsIn(['criatura', 'entidade'])
-  tipo!: 'criatura' | 'entidade';
+  @IsIn(['criatura', 'entidade', 'npc'])
+  tipo!: 'criatura' | 'entidade' | 'npc';
 
   // Id no banco (uuid) ou "base:<nome>" para criaturas nativas do bestiário.
   @IsString()
@@ -37,6 +37,16 @@ export class ReferenciaElementoDto {
 export class DestinoElementoDto {
   @IsUUID()
   mapaId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  nome!: string;
+}
+
+export class TextoElementoDto {
+  @IsUUID()
+  itemId!: string;
 
   @IsString()
   @IsNotEmpty()
@@ -157,6 +167,11 @@ export class ElementoMapaPessoalDto {
   @ValidateNested()
   @Type(() => DestinoElementoDto)
   destino?: DestinoElementoDto | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TextoElementoDto)
+  texto?: TextoElementoDto | null;
 }
 
 export class CriarPastaMapaDto {

@@ -3,14 +3,19 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { requisitarApi } from '../../../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../../../infraestrutura/sessao';
-import type { Aventura } from '../../dados-aventuras';
+import type { Aventura, ItemAventura, PastaTextoAventura } from '../../dados-aventuras';
 import type { Npc } from '../../dados-npcs';
+import { Sanfonas, type SecaoSanfona } from '../../sanfonas';
 import {
   criarItemTexto,
+  criarPastaTexto,
   duplicarAventura,
   excluirAventura,
   excluirItem,
+  excluirPastaTexto,
+  moverItemTexto,
   renomearAventura,
+  renomearPastaTexto,
 } from '../acoes-aventuras';
 import { BotaoConfirmar } from './botao-confirmar';
 
@@ -27,6 +32,56 @@ function formatarTamanho(bytes: number | null) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function ListaArquivosTexto({
+  aventuraId,
+  itens,
+  pastas,
+}: {
+  aventuraId: string;
+  itens: ItemAventura[];
+  pastas: PastaTextoAventura[];
+}) {
+  return (
+    <div className="lista-arquivos-texto">
+      {itens.map((item) => (
+        <div key={item.id} className="arquivo-texto-linha">
+          <Link
+            href={`/dnd/aventuras/${aventuraId}/itens/${item.id}`}
+            className="cartao-texto-aventura"
+          >
+            <span className="icone-txt" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <path d="M16 13H8M16 17H8M10 9H8" />
+              </svg>
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{item.title}</strong>
+              <small>Atualizado em {formatarDataHora(item.updatedAt)}</small>
+            </div>
+            <span className="seta-cartao" aria-hidden="true">↗</span>
+          </Link>
+          <form action={moverItemTexto} className="mover-arquivo-texto">
+            <input type="hidden" name="aventuraId" value={aventuraId} />
+            <input type="hidden" name="itemId" value={item.id} />
+            <label className="campo">
+              <span>Mover para</span>
+              <select name="folderId" defaultValue={item.folderId ?? ''}>
+                <option value="">Sem pasta</option>
+                {pastas.map((pasta) => (
+                  <option key={pasta.id} value={pasta.id}>{pasta.name}</option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="botao-dnd-secundario">Mover</button>
+          </form>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default async function PaginaAventura({
@@ -64,6 +119,64 @@ export default async function PaginaAventura({
   const npcs: Npc[] = respostaNpcs?.ok ? await respostaNpcs.json() : [];
   const textos = aventura.items.filter((item) => item.type === 'text');
   const imagens = aventura.items.filter((item) => item.type === 'image');
+  const pastas = aventura.folders ?? [];
+  const textosSemPasta = textos.filter((item) => !item.folderId);
+  const secoesTextos: SecaoSanfona[] = pastas.map((pasta) => {
+    const itensDaPasta = textos.filter((item) => item.folderId === pasta.id);
+    return {
+      id: `pasta-${pasta.id}`,
+      rotulo: pasta.name,
+      icone: '📁',
+      resumo: `${itensDaPasta.length} ${itensDaPasta.length === 1 ? 'arquivo' : 'arquivos'}`,
+      abertaPorPadrao: itensDaPasta.length > 0,
+      conteudo: (
+        <div className="pasta-texto-conteudo">
+          <form action={renomearPastaTexto} className="renomear-pasta-texto">
+            <input type="hidden" name="aventuraId" value={aventura.id} />
+            <input type="hidden" name="pastaId" value={pasta.id} />
+            <input
+              name="name"
+              defaultValue={pasta.name}
+              maxLength={120}
+              required
+              aria-label={`Nome da pasta ${pasta.name}`}
+            />
+            <button type="submit" className="botao-dnd-secundario">Renomear</button>
+          </form>
+
+          {itensDaPasta.length > 0 ? (
+            <ListaArquivosTexto aventuraId={aventura.id} itens={itensDaPasta} pastas={pastas} />
+          ) : (
+            <p className="texto-dnd sem-condicao">Nenhum arquivo nesta pasta ainda.</p>
+          )}
+
+          <form action={excluirPastaTexto} className="excluir-pasta-texto">
+            <input type="hidden" name="aventuraId" value={aventura.id} />
+            <input type="hidden" name="pastaId" value={pasta.id} />
+            <BotaoConfirmar
+              mensagem={`Excluir a pasta “${pasta.name}”? Os arquivos vão para “Sem pasta”.`}
+              className="botao-dnd-secundario perigo"
+            >
+              Excluir pasta
+            </BotaoConfirmar>
+          </form>
+        </div>
+      ),
+    };
+  });
+
+  if (textosSemPasta.length > 0) {
+    secoesTextos.push({
+      id: 'sem-pasta-texto',
+      rotulo: 'Sem pasta',
+      icone: '📄',
+      resumo: `${textosSemPasta.length} ${textosSemPasta.length === 1 ? 'arquivo' : 'arquivos'}`,
+      abertaPorPadrao: true,
+      conteudo: (
+        <ListaArquivosTexto aventuraId={aventura.id} itens={textosSemPasta} pastas={pastas} />
+      ),
+    });
+  }
 
   return (
     <main className="pagina-dnd">
@@ -195,44 +308,43 @@ export default async function PaginaAventura({
               Escreva capítulos, diálogos, pistas e ideias. O editor guarda o texto formatado.
             </p>
 
-            <form action={criarItemTexto} className="formulario-simples formulario-inline">
+            <form action={criarItemTexto} className="formulario-simples">
               <input type="hidden" name="aventuraId" value={aventura.id} />
               <label className="campo">
                 <span>Título do novo arquivo</span>
                 <input name="title" maxLength={120} placeholder="Ex.: Capítulo 1 — O convite" required />
+              </label>
+              <label className="campo">
+                <span>Pasta</span>
+                <select name="folderId" defaultValue="">
+                  <option value="">Sem pasta</option>
+                  {pastas.map((pasta) => (
+                    <option key={pasta.id} value={pasta.id}>{pasta.name}</option>
+                  ))}
+                </select>
               </label>
               <div className="acoes-formulario">
                 <button type="submit" className="botao-dnd">Criar arquivo</button>
               </div>
             </form>
 
-            {textos.length > 0 ? (
-              <div className="lista-fichas" style={{ marginTop: '0.75rem' }}>
-                {textos.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/dnd/aventuras/${aventura.id}/itens/${item.id}`}
-                    className="cartao-texto-aventura"
-                  >
-                    <span className="icone-txt" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2 14 8 20 8" />
-                        <path d="M16 13H8M16 17H8M10 9H8" />
-                      </svg>
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{item.title}</strong>
-                      <small>Atualizado em {formatarDataHora(item.updatedAt)}</small>
-                    </div>
-                    <span className="seta-cartao" aria-hidden="true">↗</span>
-                  </Link>
-                ))}
+            <form action={criarPastaTexto} className="formulario-simples formulario-pasta-texto">
+              <input type="hidden" name="aventuraId" value={aventura.id} />
+              <label className="campo">
+                <span>Nova pasta de texto</span>
+                <input name="name" maxLength={120} placeholder="Ex.: Capítulo 1 — A taverna" required />
+              </label>
+              <div className="acoes-formulario">
+                <button type="submit" className="botao-dnd-secundario">Criar pasta</button>
               </div>
+            </form>
+
+            {secoesTextos.length > 0 ? (
+              <Sanfonas secoes={secoesTextos} />
             ) : (
               <div className="estado-vazio" style={{ marginTop: '0.75rem' }}>
                 <strong>Nenhum texto ainda.</strong>
-                <span>Crie o primeiro arquivo acima.</span>
+                <span>Crie uma pasta ou o primeiro arquivo acima.</span>
               </div>
             )}
           </section>

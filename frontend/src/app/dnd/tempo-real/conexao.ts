@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { CronometroSessao, ImagemSessao, IniciativaMesa, MapaCombate, MapaXp, ProjecaoSessao, Rolagem } from '../dados-ficha';
+import type { CronometroSessao, ImagemSessao, MapaCombate, MapaXp, ProjecaoSessao, Rolagem } from '../dados-ficha';
 import type { ItemInventario } from '../dados-itens';
 import { useUrlTempoReal } from './provedor-tempo-real';
 
@@ -24,11 +24,6 @@ export type EventoCondicaoRemovida = {
   sessaoId: string;
   condicaoId: string;
   usuarioId: string;
-};
-
-export type EventoIniciativa = {
-  sessaoId: string;
-  initiative: IniciativaMesa;
 };
 
 export type EventoRolagem = {
@@ -177,8 +172,8 @@ function obterSocket(url: string, usarWebSocket: boolean) {
 }
 
 /**
- * Conecta ao namespace /tempo-real do NestJS. O navegador pede um token curto
- * ao servidor Next (que tem o cookie HttpOnly) e o envia no handshake, então
+ * Conecta ao namespace /tempo-real do backend. O navegador pede um token curto
+ * ao servidor da aplicação (que tem o cookie HttpOnly) e o envia no handshake, então
  * a conexão funciona mesmo quando a API está em outro domínio.
  * Uma única conexão é compartilhada por todos os painéis da página.
  */

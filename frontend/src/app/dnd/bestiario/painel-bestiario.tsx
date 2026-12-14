@@ -19,6 +19,8 @@ type Props = {
   criaturasCustom: CriaturaBestiario[];
   /** Mostra a seção de administração e as ações nas criaturas personalizadas. */
   admin: boolean;
+  /** Termo de busca vindo da URL (ex.: link de um mapa para uma criatura). */
+  buscaInicial?: string;
 };
 
 function embaralhar(lista: CriaturaBestiario[]) {
@@ -48,8 +50,8 @@ function gerarEncontro(pontos: number, pool: CriaturaBestiario[]) {
   return { escolhidos, total };
 }
 
-export function PainelBestiario({ criaturasCustom, admin }: Props) {
-  const [busca, setBusca] = useState('');
+export function PainelBestiario({ criaturasCustom, admin, buscaInicial }: Props) {
+  const [busca, setBusca] = useState(buscaInicial ?? '');
   const [categoria, setCategoria] = useState<CategoriaBestiario | null>(null);
   const [dificuldade, setDificuldade] = useState<DificuldadeEncontro>('media');
   const [encontro, setEncontro] = useState<{ criaturas: CriaturaBestiario[]; total: number } | null>(null);

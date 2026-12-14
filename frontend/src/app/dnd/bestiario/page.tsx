@@ -10,10 +10,10 @@ export const metadata: Metadata = { title: 'Bestiário | D&D' };
 export default async function PaginaBestiario({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; busca?: string }>;
 }) {
   const usuario = await exigirUsuario();
-  const { erro } = await searchParams;
+  const { erro, busca } = await searchParams;
 
   const token = await obterTokenSessao();
   const resposta = await requisitarApi('/bestiary', undefined, token).catch(() => null);
@@ -34,7 +34,7 @@ export default async function PaginaBestiario({
 
       {erro && <p className="aviso erro" role="alert">{erro}</p>}
 
-      <PainelBestiario criaturasCustom={criaturasCustom} admin={usuario.role === 'admin'} />
+      <PainelBestiario criaturasCustom={criaturasCustom} admin={usuario.role === 'admin'} buscaInicial={busca} />
     </main>
   );
 }

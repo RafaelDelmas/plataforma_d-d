@@ -141,7 +141,12 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
         {entidades.length > 0 ? (
           <div className="grade-criaturas">
             {entidades.map((entidade) => (
-              <article key={entidade.id} className="cartao-criatura">
+              <article
+                key={entidade.id}
+                id={`entidade-${entidade.id}`}
+                className="cartao-criatura"
+                style={{ scrollMarginTop: '8rem' }}
+              >
                 <header>
                   <strong>{entidade.name}</strong>
                   {entidade.cr !== null && <span className="selo-criatura">CR {formatarCr(entidade.cr)}</span>}

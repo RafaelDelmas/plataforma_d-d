@@ -12,7 +12,7 @@ import { PainelEquipamento } from '../painel-equipamento';
 import { PainelInventario } from '../painel-inventario';
 import { PainelVida } from '../painel-vida';
 import { AtualizacaoPeriodica } from '../atualizacao-periodica';
-import { SanfonasFicha } from '../sanfonas-ficha';
+import { Sanfonas } from '../sanfonas';
 import {
   atributos,
   bonusSalvaguarda,
@@ -264,7 +264,7 @@ export default async function PaginaMinhaFicha() {
         />
       )}
 
-      <SanfonasFicha
+      <Sanfonas
         secoes={[
           {
             id: 'atributos',

@@ -6,10 +6,17 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { salvarItemTexto, type EstadoAventura } from '../../../acoes-aventuras';
 import { htmlParaMarkdown, markdownParaHtml } from '../../../markdown';
+import type { TipoItemAventura } from '../../../../dados-aventuras';
 
 const estadoInicial: EstadoAventura = { situacao: 'inicial', mensagem: '' };
 
-type ModoEditor = 'html' | 'markdown';
+type ModoEditor = 'html' | 'markdown' | 'visualizar';
+
+export type AlvoLinkAventura = {
+  id: string;
+  title: string;
+  type: TipoItemAventura;
+};
 
 function BotaoEditor({
   rotulo,
@@ -44,16 +51,22 @@ export function EditorAventura({
   itemId,
   tituloInicial,
   conteudoInicial,
+  alvos,
+  modoInicial = 'html',
 }: {
   aventuraId: string;
   itemId: string;
   tituloInicial: string;
   conteudoInicial: string;
+  alvos: AlvoLinkAventura[];
+  modoInicial?: ModoEditor;
 }) {
   const [titulo, setTitulo] = useState(tituloInicial);
   const [html, setHtml] = useState(conteudoInicial);
-  const [modo, setModo] = useState<ModoEditor>('html');
+  const [modo, setModo] = useState<ModoEditor>(modoInicial);
   const [markdown, setMarkdown] = useState('');
+  const [mostrarLink, setMostrarLink] = useState(false);
+  const [alvoSelecionado, setAlvoSelecionado] = useState('');
   const campoConteudo = useRef<HTMLInputElement>(null);
   const [estado, enviar, pendente] = useActionState<EstadoAventura, FormData>(salvarItemTexto, estadoInicial);
 
@@ -80,10 +93,17 @@ export function EditorAventura({
 
   function trocarParaRico() {
     if (modo === 'html') return;
-    const convertido = markdownParaHtml(markdown);
+    const convertido = modo === 'markdown' ? markdownParaHtml(markdown) : html;
     setHtml(convertido);
     setModo('html');
     if (editor) editor.commands.setContent(convertido);
+  }
+
+  function trocarParaVisualizacao() {
+    if (modo === 'visualizar') return;
+    if (modo === 'markdown') setHtml(markdownParaHtml(markdown));
+    setModo('visualizar');
+    setMostrarLink(false);
   }
 
   // O conteúdo enviado é sempre HTML: no modo Markdown ele é convertido na hora do envio.
@@ -92,11 +112,34 @@ export function EditorAventura({
     campoConteudo.current.value = modo === 'markdown' ? markdownParaHtml(markdown) : html;
   }
 
-  function inserirLink() {
+  function inserirLinkInterno() {
+    if (!editor || !alvoSelecionado) return;
+    const alvo = alvos.find((item) => item.id === alvoSelecionado);
+    if (!alvo) return;
+    const href = alvo.type === 'text'
+      ? `/dnd/aventuras/${aventuraId}/itens/${alvo.id}?visualizar=1`
+      : `/api/aventuras/${aventuraId}/itens/${alvo.id}/imagem`;
+    editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    setMostrarLink(false);
+    setAlvoSelecionado('');
+  }
+
+  function inserirLinkExterno() {
     if (!editor) return;
     const url = window.prompt('Endereço do link (https://…)');
     if (!url) return;
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    if (!/^(https?:\/\/|mailto:|\/)/i.test(url.trim())) {
+      window.alert('Use um endereço http(s), mailto ou um caminho interno começando com /.');
+      return;
+    }
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
+    setMostrarLink(false);
+  }
+
+  function removerLink() {
+    if (!editor) return;
+    editor.chain().focus().extendMarkRange('link').unsetLink().run();
+    setMostrarLink(false);
   }
 
   return (
@@ -133,9 +176,34 @@ export function EditorAventura({
         >
           Markdown
         </button>
+        <button
+          type="button"
+          className={`botao-modo${modo === 'visualizar' ? ' ativo' : ''}`}
+          aria-pressed={modo === 'visualizar'}
+          onClick={trocarParaVisualizacao}
+        >
+          Visualizar
+        </button>
       </div>
 
-      {modo === 'markdown' ? (
+      {modo === 'visualizar' ? (
+        <div className="editor-aventura visualizacao-aventura">
+          <div className="barra-editor barra-visualizacao">
+            <span className="selo-modo">Prévia</span>
+            <span className="dica-markdown">
+              Os links abrem em outra aba. Clique em “Editor rico” para voltar a editar.
+            </span>
+          </div>
+          {html.trim() ? (
+            <div
+              className="conteudo-editor conteudo-visualizacao"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          ) : (
+            <p className="texto-dnd sem-condicao">Este arquivo ainda está vazio.</p>
+          )}
+        </div>
+      ) : modo === 'markdown' ? (
         <div className="editor-aventura editor-markdown">
           <div className="barra-editor barra-markdown">
             <span className="selo-modo">Markdown</span>
@@ -165,11 +233,47 @@ export function EditorAventura({
             <BotaoEditor rotulo="•" titulo="Lista com marcadores" ativo={editor?.isActive('bulletList')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
             <BotaoEditor rotulo="1." titulo="Lista numerada" ativo={editor?.isActive('orderedList')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
             <BotaoEditor rotulo="❝" titulo="Citação" ativo={editor?.isActive('blockquote')} desabilitado={semEditor} onClick={() => editor?.chain().focus().toggleBlockquote().run()} />
-            <BotaoEditor rotulo="Link" titulo="Inserir link" ativo={editor?.isActive('link')} desabilitado={semEditor} onClick={inserirLink} />
+            <BotaoEditor rotulo="Link" titulo="Inserir link para texto, imagem ou site" ativo={editor?.isActive('link') || mostrarLink} desabilitado={semEditor} onClick={() => setMostrarLink((aberto) => !aberto)} />
             <span className="divisor-editor" aria-hidden="true" />
             <BotaoEditor rotulo="↶" titulo="Desfazer" desabilitado={semEditor || !editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()} />
             <BotaoEditor rotulo="↷" titulo="Refazer" desabilitado={semEditor || !editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()} />
           </div>
+
+          {mostrarLink && (
+            <div className="painel-link-editor">
+              <label className="campo">
+                <span>Texto ou imagem desta aventura</span>
+                <select
+                  value={alvoSelecionado}
+                  onChange={(evento) => setAlvoSelecionado(evento.target.value)}
+                >
+                  <option value="">Escolha o destino…</option>
+                  {alvos.filter((alvo) => alvo.id !== itemId).map((alvo) => (
+                    <option key={alvo.id} value={alvo.id}>
+                      {alvo.type === 'text' ? '📄' : '🖼️'} {alvo.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="acoes-formulario">
+                <button
+                  type="button"
+                  className="botao-dnd"
+                  disabled={!alvoSelecionado}
+                  onClick={inserirLinkInterno}
+                >
+                  Inserir link interno
+                </button>
+                <button type="button" className="botao-dnd-secundario" onClick={inserirLinkExterno}>
+                  Link externo…
+                </button>
+                <button type="button" className="botao-dnd-secundario" onClick={removerLink}>
+                  Remover link
+                </button>
+              </div>
+            </div>
+          )}
+
           <EditorContent editor={editor} />
         </div>
       )}
