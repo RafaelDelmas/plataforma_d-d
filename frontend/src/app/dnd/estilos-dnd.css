@@ -2799,18 +2799,35 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   border-top: 1px solid var(--dnd-borda);
   background: rgb(0 0 0 / .18);
 }
-.modal-arquivo-abrir {
+.modal-arquivo-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .15rem .3rem;
+}
+.modal-arquivo-abrir,
+.modal-arquivo-baixar {
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
+  gap: .35rem;
+  padding: .35rem .55rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--dnd-texto-suave);
-  font-size: .84rem;
+  font-size: .82rem;
   font-weight: 600;
   text-decoration: none;
-  transition: color .15s;
+  transition: color .15s, background .15s, border-color .15s;
 }
-.modal-arquivo-abrir svg { width: .95rem; height: .95rem; }
-.modal-arquivo-abrir:hover { color: var(--dnd-texto); text-decoration: none; }
+.modal-arquivo-abrir svg,
+.modal-arquivo-baixar svg { width: .95rem; height: .95rem; }
+.modal-arquivo-abrir:hover,
+.modal-arquivo-baixar:hover {
+  border-color: var(--dnd-borda-forte);
+  background: rgb(255 255 255 / .06);
+  color: var(--dnd-texto);
+  text-decoration: none;
+}
 .modal-arquivo-botoes {
   display: flex;
   gap: .5rem;
@@ -2867,7 +2884,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .modal-arquivo-acoes {
     padding: .85rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
   }
-  .modal-arquivo-abrir { order: 2; }
+  .modal-arquivo-links {
+    order: 2;
+    width: 100%;
+    justify-content: center;
+  }
   .modal-arquivo-botoes {
     order: 1;
     width: 100%;

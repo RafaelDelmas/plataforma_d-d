@@ -239,18 +239,42 @@ export function MenuArquivoTexto({ aventuraId, itemId, titulo, folderId, pastas 
             </div>
 
             <footer className="modal-arquivo-acoes">
-              <Link
-                href={`/dnd/aventuras/${aventuraId}/itens/${itemId}?visualizar=1`}
-                className="modal-arquivo-abrir"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <path d="M15 3h6v6M10 14 21 3" />
-                </svg>
-                Abrir arquivo
-              </Link>
+              <div className="modal-arquivo-links">
+                <Link
+                  href={`/dnd/aventuras/${aventuraId}/itens/${itemId}?visualizar=1`}
+                  className="modal-arquivo-abrir"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                    <path d="M15 3h6v6M10 14 21 3" />
+                  </svg>
+                  Abrir arquivo
+                </Link>
+                <a
+                  href={`/api/aventuras/${aventuraId}/itens/${itemId}/download?formato=html`}
+                  className="modal-arquivo-baixar"
+                  download
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3v12M7 10l5 5 5-5" />
+                    <path d="M5 21h14" />
+                  </svg>
+                  HTML
+                </a>
+                <a
+                  href={`/api/aventuras/${aventuraId}/itens/${itemId}/download?formato=md`}
+                  className="modal-arquivo-baixar"
+                  download
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3v12M7 10l5 5 5-5" />
+                    <path d="M5 21h14" />
+                  </svg>
+                  Markdown
+                </a>
+              </div>
 
               <div className="modal-arquivo-botoes">
                 <button type="button" className="modal-arquivo-cancelar" onClick={fechar}>

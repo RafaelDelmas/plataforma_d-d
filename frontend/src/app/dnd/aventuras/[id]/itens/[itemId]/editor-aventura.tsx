@@ -287,6 +287,20 @@ export function EditorAventura({
           {pendente ? 'Salvando…' : 'Salvar arquivo'}
         </button>
         <Link href={`/dnd/aventuras/${aventuraId}`} className="botao-dnd-secundario">Voltar</Link>
+        <a
+          href={`/api/aventuras/${aventuraId}/itens/${itemId}/download?formato=html`}
+          className="botao-dnd-secundario"
+          download
+        >
+          Baixar HTML
+        </a>
+        <a
+          href={`/api/aventuras/${aventuraId}/itens/${itemId}/download?formato=md`}
+          className="botao-dnd-secundario"
+          download
+        >
+          Baixar Markdown
+        </a>
         <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
       </div>
     </form>
