@@ -7,6 +7,7 @@ import type {
   TipoElementoMapa,
 } from '../../dados-ficha';
 import { iconesMapa } from '../../icones-mapa';
+import { juntarValorChao, separarValorChao } from './texturas-chao';
 
 const ICONES = new Set<string>(iconesMapa.map((item) => item.chave));
 const COR_VALIDA = /^#[0-9a-fA-F]{6}$/;
@@ -101,10 +102,14 @@ function normalizarChao(bruto: unknown): Record<string, string> {
     ) {
       throw new Error(`Célula de chão fora do limite 0..${LIMITE_COORDENADA}: "${chave}".`);
     }
-    if (!corValida(valor)) {
+    if (typeof valor !== 'string') {
       throw new Error(`Cor inválida na célula "${chave}": use o formato "#rrggbb".`);
     }
-    chao[chave] = valor.toLowerCase();
+    const { cor, textura } = separarValorChao(valor);
+    if (!corValida(cor)) {
+      throw new Error(`Cor inválida na célula "${chave}": use o formato "#rrggbb".`);
+    }
+    chao[chave] = juntarValorChao(cor.toLowerCase(), textura);
     total += 1;
     if (total > LIMITE_CELULAS_CHAO) {
       throw new Error(`O mapa tem células de chão demais (limite de ${LIMITE_CELULAS_CHAO}).`);

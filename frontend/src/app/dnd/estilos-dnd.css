@@ -3867,6 +3867,41 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   background: none;
   cursor: pointer;
 }
+.editor-texturas-chao {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+  padding: .15rem .35rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 6px;
+  background: var(--dnd-superficie);
+}
+.editor-texturas-chao > button {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .14rem .4rem .14rem .18rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dnd-texto);
+  font-size: .72rem;
+  cursor: pointer;
+}
+.editor-texturas-chao > button:hover { border-color: var(--dnd-borda); }
+.editor-texturas-chao > button.ativo {
+  border-color: var(--dnd-ouro);
+  background: rgb(232 185 85 / .1);
+  color: var(--dnd-ouro-claro);
+}
+.editor-textura-preview {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  border: 1px solid rgb(0 0 0 / .35);
+  border-radius: 4px;
+}
 
 .editor-paleta {
   display: grid;

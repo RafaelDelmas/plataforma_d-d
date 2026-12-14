@@ -73,16 +73,16 @@ export function dimensoesGeracao(tamanho: TamanhoGeracao): DimensoesGeracao {
 export const LIMITE_COORDENADA = 99;
 
 const CORES = {
-  grama: '#3f7d3a',
-  gramaEscura: '#2f6b34',
-  terra: '#7c5a37',
-  estrada: '#8a6640',
-  pedra: '#6b7280',
-  pedraEscura: '#4b5563',
-  madeira: '#8b4513',
-  agua: '#2f6f9f',
-  areia: '#d6bd7d',
-  musgo: '#4f7a41',
+  grama: '#3f7d3a|grama',
+  gramaEscura: '#2f6b34|grama',
+  terra: '#7c5a37|areia',
+  estrada: '#8a6640|areia',
+  pedra: '#6b7280|pedra',
+  pedraEscura: '#4b5563|pedra',
+  madeira: '#8b4513|madeira',
+  agua: '#2f6f9f|agua',
+  areia: '#d6bd7d|areia',
+  musgo: '#4f7a41|grama',
 };
 
 const NOMES_CASAS = [

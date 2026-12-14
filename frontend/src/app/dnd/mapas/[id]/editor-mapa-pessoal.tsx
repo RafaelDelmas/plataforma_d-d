@@ -34,6 +34,12 @@ import {
   type TipoGeradorMapa,
 } from './geradores-mapa';
 import { exportarMapaJson, lerMapaJson, nomeArquivoMapa } from './json-mapa';
+import {
+  estiloChao,
+  juntarValorChao,
+  texturasChao,
+  type TexturaChao,
+} from './texturas-chao';
 
 const estadoInicial: EstadoMapaPessoal = { situacao: 'inicial', mensagem: '' };
 const CELULA_BASE = 40;
@@ -298,6 +304,7 @@ export function EditorMapaPessoal({
   const [elementos, setElementos] = useState<ElementoMapa[]>(mapa.elements);
   const [modo, setModo] = useState<Modo>('selecao');
   const [corChao, setCorChao] = useState('#8b4513');
+  const [texturaChao, setTexturaChao] = useState<TexturaChao | null>(null);
   const [spriteIcon, setSpriteIcon] = useState<IconeMapa>('monstro');
   const [spriteCustom, setSpriteCustom] = useState<SpritePersonalizado | null>(null);
   const [grupoIcone, setGrupoIcone] = useState<GrupoIcone>('Criaturas');
@@ -603,7 +610,7 @@ export function EditorMapaPessoal({
       if (ultimaPintadaRef.current === chave) return;
       ultimaPintadaRef.current = chave;
       if (modo === 'pincel-chao') {
-        setChao((atual) => ({ ...atual, [chave]: corChao }));
+        setChao((atual) => ({ ...atual, [chave]: juntarValorChao(corChao, texturaChao) }));
       } else if (modo === 'borracha-chao') {
         setChao((atual) => {
           const copia = { ...atual };
@@ -619,7 +626,7 @@ export function EditorMapaPessoal({
         }
       }
     },
-    [modo, corChao, elementos, selecionadoId, idsSelecionados],
+    [modo, corChao, texturaChao, elementos, selecionadoId, idsSelecionados],
   );
 
   const selecionar = (id: string | null) => {
@@ -726,17 +733,18 @@ export function EditorMapaPessoal({
         return;
       }
 
+      const valorChao = juntarValorChao(corChao, texturaChao);
       setChao((atual) => {
         const novo = { ...atual };
         for (let coluna = minCol; coluna <= maxCol; coluna += 1) {
           for (let linha = minLinha; linha <= maxLinha; linha += 1) {
-            novo[chaveCelula(coluna, linha)] = corChao;
+            novo[chaveCelula(coluna, linha)] = valorChao;
           }
         }
         return novo;
       });
     },
-    [corChao, modo, selecionadoId, idsSelecionados],
+    [corChao, texturaChao, modo, selecionadoId, idsSelecionados],
   );
 
   // Se o botão for solto fora do quadro, conclui o retângulo mesmo assim.
@@ -1449,27 +1457,64 @@ export function EditorMapaPessoal({
           );
         })}
         {(modo === 'pincel-chao' || modo === 'retangulo-chao') && (
-          <div className="editor-cores-chao">
-            <span style={{ fontSize: '0.75rem' }}>Cor do chão:</span>
-            {CORES_CHAO.map((cor) => (
-              <button
-                key={cor.cor}
-                type="button"
-                className={corChao === cor.cor ? 'ativo' : undefined}
-                style={{ background: cor.cor }}
-                title={cor.nome}
-                aria-label={`Cor ${cor.nome}`}
-                onClick={() => setCorChao(cor.cor)}
+          <>
+            <div className="editor-cores-chao">
+              <span style={{ fontSize: '0.75rem' }}>Cor do chão:</span>
+              {CORES_CHAO.map((cor) => (
+                <button
+                  key={cor.cor}
+                  type="button"
+                  className={corChao === cor.cor ? 'ativo' : undefined}
+                  style={{ background: cor.cor }}
+                  title={cor.nome}
+                  aria-label={`Cor ${cor.nome}`}
+                  onClick={() => setCorChao(cor.cor)}
+                />
+              ))}
+              <input
+                type="color"
+                value={corChao}
+                onChange={(evento) => setCorChao(evento.target.value)}
+                title="Escolher outra cor"
+                aria-label="Cor personalizada do chão"
               />
-            ))}
-            <input
-              type="color"
-              value={corChao}
-              onChange={(evento) => setCorChao(evento.target.value)}
-              title="Escolher outra cor"
-              aria-label="Cor personalizada do chão"
-            />
-          </div>
+            </div>
+            <div className="editor-texturas-chao">
+              <span style={{ fontSize: '0.75rem' }}>Textura:</span>
+              <button
+                type="button"
+                className={texturaChao === null ? 'ativo' : undefined}
+                onClick={() => setTexturaChao(null)}
+                aria-pressed={texturaChao === null}
+                title="Sem textura, só a cor escolhida"
+              >
+                Nenhuma
+              </button>
+              {texturasChao.map((textura) => {
+                const ativa = texturaChao === textura.chave;
+                return (
+                  <button
+                    key={textura.chave}
+                    type="button"
+                    className={ativa ? 'ativo' : undefined}
+                    onClick={() => {
+                      setTexturaChao(ativa ? null : textura.chave);
+                      if (!ativa) setCorChao(textura.corPadrao);
+                    }}
+                    aria-pressed={ativa}
+                    title={`Textura de ${textura.rotulo.toLowerCase()}`}
+                  >
+                    <span
+                      className="editor-textura-preview"
+                      style={estiloChao(juntarValorChao(textura.corPadrao, textura.chave))}
+                      aria-hidden="true"
+                    />
+                    {textura.rotulo}
+                  </button>
+                );
+              })}
+            </div>
+          </>
         )}
         {modo === 'colocar-sprite' && (
           <div className="editor-paleta">
@@ -1682,19 +1727,19 @@ export function EditorMapaPessoal({
             backgroundSize: `${CELULA_BASE}px ${CELULA_BASE}px`,
           }}
         >
-          {Object.entries(chao).map(([chave, cor]) => {
+          {Object.entries(chao).map(([chave, valor]) => {
             const { coluna, linha } = lerChaveCelula(chave);
             const sobre = elementoNaCelula(coluna, linha);
             return (
               <div
                 key={chave}
                 style={{
+                  ...estiloChao(valor),
                   position: 'absolute',
                   left: coluna * CELULA_BASE,
                   top: linha * CELULA_BASE,
                   width: CELULA_BASE,
                   height: CELULA_BASE,
-                  backgroundColor: cor,
                   border: sobre ? 'none' : '1px solid rgba(0,0,0,0.15)',
                   boxSizing: 'border-box',
                   zIndex: 1,
