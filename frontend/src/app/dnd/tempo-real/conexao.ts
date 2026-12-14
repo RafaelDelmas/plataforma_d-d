@@ -147,14 +147,21 @@ async function obterTokenSocket() {
   }
 }
 
-function obterSocket(url: string) {
+function conexaoDireta(urlConfigurada?: string) {
+  if (urlConfigurada?.trim()) return true;
+  return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location.hostname);
+}
+
+function obterSocket(url: string, usarWebSocket: boolean) {
   if (conexaoCompartilhada) return conexaoCompartilhada;
 
   const conexao = io(url, {
     path: '/socket.io',
     withCredentials: true,
     autoConnect: false,
-    transports: ['websocket', 'polling'],
+    // No proxy interno do Next só o polling funciona; numa conexão direta
+    // com o backend o cliente também tenta subir para WebSocket.
+    transports: usarWebSocket ? ['polling', 'websocket'] : ['polling'],
     // O token é obtido a cada tentativa de conexão/reconexão. Sem ele,
     // o cookie da sessão ainda funciona em same-origin.
     auth: (concluir) => {
@@ -187,7 +194,7 @@ export function useSocketMesa() {
   useEffect(() => {
     assinantes += 1;
     atualizarStatus({ estado: 'conectando' });
-    const conexao = obterSocket(calcularUrl(urlConfigurada));
+    const conexao = obterSocket(calcularUrl(urlConfigurada), conexaoDireta(urlConfigurada));
     if (!conexao.connected) conexao.connect();
 
     return () => {
