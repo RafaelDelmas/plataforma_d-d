@@ -92,6 +92,29 @@ export default async function PaginaAventuras({
         </form>
       </section>
 
+      <section className="painel-dnd" aria-labelledby="titulo-importar-aventura">
+        <h2 id="titulo-importar-aventura">Importar aventura</h2>
+        <p className="texto-dnd">
+          Envie o arquivo .zip gerado por <strong>Baixar aventura (.zip)</strong> para recriar a aventura
+          com pastas, textos, mapas, imagens, entidades, catálogo de itens e NPCs vinculados.
+          A importação cria uma aventura nova e não altera as existentes.
+        </p>
+        <form
+          action="/api/aventuras/importar"
+          method="post"
+          encType="multipart/form-data"
+          className="formulario-simples formulario-inline formulario-upload"
+        >
+          <label className="campo">
+            <span>Arquivo .zip da aventura</span>
+            <input type="file" name="file" accept=".zip,application/zip" required />
+          </label>
+          <div className="acoes-formulario">
+            <button type="submit" className="botao-dnd">Importar aventura</button>
+          </div>
+        </form>
+      </section>
+
       <section className="painel-dnd" aria-labelledby="titulo-minhas-aventuras">
         <h2 id="titulo-minhas-aventuras">
           Minhas aventuras

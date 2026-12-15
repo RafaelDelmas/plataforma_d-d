@@ -9,13 +9,34 @@ import {
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
+import JSZip from 'jszip';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { isUUID } from 'class-validator';
 import { ServicoBanco } from '../banco/banco.module.js';
-import { aventuras, criaturasBestiario, entidadesAventura, fichasNpc, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, pastasTextoAventura, type ElementoMapaPessoal } from '../banco/esquema.js';
+import { aventuras, criaturasBestiario, entidadesAventura, fichasNpc, itensAventura, itensCatalogoAventura, mapasAventura, npcsAventura, pastasMapaAventura, pastasTextoAventura, pericias, type ElementoMapaPessoal, type ConteudoFicha } from '../banco/esquema.js';
+import { normalizarConteudo } from '../fichas/fichas.conteudo.js';
+import { validarElementosMapa } from '../mapas/mapas.elementos.js';
 import { ServicoS3 } from '../armazenamento/s3.service.js';
-import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
+import { LIMITE_HTML, LIMITE_IMAGEM_BYTES, MIMES_IMAGEM, sanitizarHtml } from './aventuras.conteudo.js';
 import { ITENS_CATALOGO_PADRAO } from './itens-padrao.js';
+import {
+  LIMITE_ARQUIVOS_ZIP,
+  LIMITE_MAPA_ZIP_BYTES,
+  LIMITE_TEXTO_ZIP_BYTES,
+  LIMITE_ZIP_BYTES,
+  chaveId,
+  detectarAventuraIdAntiga,
+  encontrarEntradaZip,
+  extrairConteudoHtml,
+  lerImagensDoZip,
+  listaRegistros,
+  localizarMetadadosZip,
+  mimePorArquivo,
+  montarIndiceZip,
+  objetoRegistro,
+  textoCampo,
+  valorCampo,
+} from './aventuras.importacao.js';
 import {
   montarZipAventura,
   type CriaturaExportacao,
@@ -510,7 +531,7 @@ export class ServicoAventuras {
     for (const item of itens.filter((item) => item.type === 'image')) {
       try {
         const imagem = await this.obterImagem(usuarioId, aventuraId, item.id);
-        imagens.push({ title: item.title, mime: imagem.tipo, data: imagem.dados });
+        imagens.push({ id: item.id, title: item.title, mime: imagem.tipo, data: imagem.dados });
       } catch {
         // Imagem ausente (arquivo removido ou S3 indisponível): o ZIP continua.
       }
@@ -530,6 +551,7 @@ export class ServicoAventuras {
       npcs: npcs as NpcExportacao[],
       criaturas: criaturas as CriaturaExportacao[],
       entidades: entidades.map((entidade) => ({
+        id: entidade.id,
         name: entidade.name,
         category: entidade.category,
         cr: entidade.cr,
@@ -539,6 +561,7 @@ export class ServicoAventuras {
         note: entidade.note,
       })),
       catalogo: catalogo.map((item) => ({
+        id: item.id,
         name: item.name,
         category: item.category,
         description: item.description,
@@ -550,6 +573,629 @@ export class ServicoAventuras {
       imagens,
     });
     return { nomeArquivo, conteudo };
+  }
+
+  /**
+   * Importa uma aventura a partir do ZIP gerado por `exportarZip`: recria
+   * pastas, textos, mapas, imagens, entidades, catálogo e NPCs vinculados.
+   * Os ids são novos e os links/referências internos são reapontados.
+   */
+  async importarZip(usuarioId: string, arquivo?: Express.Multer.File) {
+    if (!arquivo || arquivo.size === 0) {
+      throw new BadRequestException('Envie o arquivo .zip da aventura.');
+    }
+    if (arquivo.size > LIMITE_ZIP_BYTES) {
+      throw new PayloadTooLargeException('O ZIP deve ter no máximo 100 MB.');
+    }
+
+    let zip: JSZip;
+    try {
+      zip = await JSZip.loadAsync(arquivo.buffer);
+    } catch {
+      throw new BadRequestException('Arquivo ZIP inválido.');
+    }
+
+    const indice = montarIndiceZip(zip);
+    if (indice.arquivos.size === 0) {
+      throw new BadRequestException('O ZIP está vazio.');
+    }
+    if (indice.arquivos.size > LIMITE_ARQUIVOS_ZIP) {
+      throw new BadRequestException('O ZIP contém arquivos demais para uma aventura.');
+    }
+
+    const localMetadados = localizarMetadadosZip(indice);
+    if (!localMetadados) {
+      throw new BadRequestException(
+        'O ZIP não contém aventura.json. Use o arquivo gerado por “Baixar aventura (.zip)”.',
+      );
+    }
+
+    let metaBruto: unknown;
+    try {
+      metaBruto = JSON.parse(await localMetadados.entrada.async('string'));
+    } catch {
+      throw new BadRequestException('O aventura.json do ZIP está inválido.');
+    }
+    const meta = objetoRegistro(metaBruto);
+    if (!meta) throw new BadRequestException('O aventura.json do ZIP está inválido.');
+
+    const raiz = localMetadados.raiz;
+    const nomeZip = (arquivo.originalname ?? '')
+      .replace(/\.zip$/i, '')
+      .replace(/^aventura-/i, '')
+      .trim();
+    const nome = (
+      textoCampo(meta, 'nome', 'name').trim()
+      || nomeZip
+      || 'Aventura importada'
+    ).slice(0, 120);
+
+    const { banco } = this.servicoBanco;
+
+    // Prepara os ids novos e os mapas de remapeamento antes de gravar qualquer coisa.
+    const mapaEntidadesId = new Map<string, string>();
+    const mapaEntidadesNome = new Map<string, string>();
+    const entidadesPreparadas: {
+      id: string;
+      nome: string;
+      categoria: string;
+      cr: number | null;
+      ca: number | null;
+      hp: string | null;
+      ataques: string[];
+      nota: string;
+    }[] = [];
+    for (const registro of listaRegistros(meta.entidades)) {
+      const nomeEntidade = (textoCampo(registro, 'name', 'nome') || 'Entidade').trim().slice(0, 120) || 'Entidade';
+      const categoria = (textoCampo(registro, 'category', 'categoria') || 'Entidade').trim().slice(0, 40) || 'Entidade';
+      const crBruto = valorCampo(registro, 'cr');
+      const crNumero = typeof crBruto === 'number' ? crBruto : Number(crBruto);
+      const cr = crBruto !== undefined && crBruto !== '' && Number.isFinite(crNumero)
+        ? Math.min(99, Math.max(0, crNumero))
+        : null;
+      const caBruto = valorCampo(registro, 'ca');
+      const caNumero = typeof caBruto === 'number' ? caBruto : Number(caBruto);
+      const ca = caBruto !== undefined && caBruto !== '' && Number.isFinite(caNumero)
+        ? Math.min(999, Math.max(0, Math.trunc(caNumero)))
+        : null;
+      const hp = textoCampo(registro, 'hp').trim().slice(0, 60) || null;
+      const ataquesBrutos = Array.isArray(registro.attacks) ? registro.attacks : [];
+      let ataques = ataquesBrutos
+        .filter((item): item is string => typeof item === 'string')
+        .map((ataque) => ataque.trim())
+        .filter(Boolean)
+        .slice(0, 20)
+        .map((ataque) => ataque.slice(0, 120));
+      // Exportações antigas guardavam um único campo `attack`.
+      if (ataques.length === 0) {
+        const ataqueLegado = textoCampo(registro, 'attack', 'ataque').trim();
+        if (ataqueLegado) ataques = [ataqueLegado.slice(0, 120)];
+      }
+      const nota = textoCampo(registro, 'note', 'nota').trim().slice(0, 2000);
+      const id = randomUUID();
+      entidadesPreparadas.push({ id, nome: nomeEntidade, categoria, cr, ca, hp, ataques, nota });
+      if (!mapaEntidadesNome.has(nomeEntidade.toLowerCase())) {
+        mapaEntidadesNome.set(nomeEntidade.toLowerCase(), id);
+      }
+      const antigoId = chaveId(valorCampo(registro, 'id'));
+      if (antigoId && !mapaEntidadesId.has(antigoId)) mapaEntidadesId.set(antigoId, id);
+    }
+
+    const mapaCatalogoId = new Map<string, string>();
+    const mapaCatalogoNome = new Map<string, string>();
+    const catalogoPreparado: {
+      id: string;
+      nome: string;
+      categoria: string;
+      descricao: string;
+      dano: string;
+      defesa: number;
+      valor: string;
+      icone: string;
+    }[] = [];
+    for (const registro of listaRegistros(meta.catalogo)) {
+      const nomeItem = textoCampo(registro, 'name', 'nome').trim().slice(0, 120);
+      if (!nomeItem) continue;
+      const categoria = (textoCampo(registro, 'category', 'categoria') || 'outro').trim().slice(0, 40) || 'outro';
+      const descricao = textoCampo(registro, 'description', 'descricao').trim().slice(0, 2000);
+      const dano = textoCampo(registro, 'damage', 'dano').trim().slice(0, 120);
+      const defesaBruta = valorCampo(registro, 'defense', 'defesa');
+      const defesaNumero = typeof defesaBruta === 'number' ? defesaBruta : Number(defesaBruta);
+      const defesa = Number.isFinite(defesaNumero) ? Math.min(99, Math.max(0, Math.trunc(defesaNumero))) : 0;
+      const valor = textoCampo(registro, 'value', 'valor').trim().slice(0, 80);
+      const icone = textoCampo(registro, 'icon', 'icone').trim().slice(0, 12);
+      const id = randomUUID();
+      catalogoPreparado.push({ id, nome: nomeItem, categoria, descricao, dano, defesa, valor, icone });
+      if (!mapaCatalogoNome.has(nomeItem.toLowerCase())) {
+        mapaCatalogoNome.set(nomeItem.toLowerCase(), id);
+      }
+      const antigoId = chaveId(valorCampo(registro, 'id'));
+      if (antigoId && !mapaCatalogoId.has(antigoId)) mapaCatalogoId.set(antigoId, id);
+    }
+
+    const mapaItensLinks = new Map<string, string>();
+    const textosPreparados: {
+      id: string;
+      titulo: string;
+      pasta: string;
+      arquivo: string;
+    }[] = [];
+    for (const registro of listaRegistros(meta.textos)) {
+      const arquivoTexto = textoCampo(registro, 'arquivo', 'file');
+      if (!arquivoTexto) continue;
+      const titulo = (textoCampo(registro, 'titulo', 'title') || 'Texto').trim().slice(0, 120) || 'Texto';
+      const pasta = textoCampo(registro, 'pasta', 'folder').trim();
+      const id = randomUUID();
+      const antigoId = chaveId(valorCampo(registro, 'id'));
+      if (antigoId && !mapaItensLinks.has(antigoId)) mapaItensLinks.set(antigoId, id);
+      textosPreparados.push({ id, titulo, pasta, arquivo: arquivoTexto });
+    }
+
+    const mapaMapasId = new Map<string, string>();
+    const mapaMapasNome = new Map<string, string>();
+    const mapasPreparados: {
+      id: string;
+      nome: string;
+      pasta: string;
+      arquivo: string;
+      largura: number;
+      altura: number;
+    }[] = [];
+    for (const registro of listaRegistros(meta.mapas)) {
+      const nomeMapa = (textoCampo(registro, 'nome', 'name') || 'Mapa').trim().slice(0, 120) || 'Mapa';
+      const pasta = textoCampo(registro, 'pasta', 'folder').trim();
+      const larguraBruta = Number(valorCampo(registro, 'largura', 'width'));
+      const alturaBruta = Number(valorCampo(registro, 'altura', 'height'));
+      const largura = Number.isFinite(larguraBruta) && larguraBruta > 0
+        ? Math.min(1000, Math.trunc(larguraBruta))
+        : 12;
+      const altura = Number.isFinite(alturaBruta) && alturaBruta > 0
+        ? Math.min(1000, Math.trunc(alturaBruta))
+        : 8;
+      const id = randomUUID();
+      mapasPreparados.push({
+        id,
+        nome: nomeMapa,
+        pasta,
+        arquivo: textoCampo(registro, 'arquivo', 'file'),
+        largura,
+        altura,
+      });
+      if (!mapaMapasNome.has(nomeMapa.toLowerCase())) mapaMapasNome.set(nomeMapa.toLowerCase(), id);
+      const antigoId = chaveId(valorCampo(registro, 'id'));
+      if (antigoId && !mapaMapasId.has(antigoId)) mapaMapasId.set(antigoId, id);
+    }
+
+    const mapaNpcsId = new Map<string, string>();
+    const mapaNpcsNome = new Map<string, string>();
+    const npcsPreparados: {
+      id: string;
+      nome: string;
+      tipo: 'npc' | 'aliado' | 'vilao';
+      conteudo: ConteudoFicha;
+    }[] = [];
+    const npcsSemConteudo: { antigoId: string; nome: string; tipo: 'npc' | 'aliado' | 'vilao' }[] = [];
+    const chavesPericias = (await banco
+      .select({ chave: pericias.chave })
+      .from(pericias)).map((linha) => linha.chave);
+
+    for (const registro of listaRegistros(meta.npcs)) {
+      const conteudoBruto = objetoRegistro(valorCampo(registro, 'conteudo', 'content'));
+      const nomeNpc = (
+        textoCampo(registro, 'nome', 'name')
+        || (conteudoBruto ? textoCampo(conteudoBruto, 'characterName') : '')
+        || 'NPC'
+      ).trim().slice(0, 120) || 'NPC';
+      const tipoBruto = textoCampo(registro, 'tipo', 'kind').trim().toLowerCase();
+      const tipo: 'npc' | 'aliado' | 'vilao' = tipoBruto === 'aliado' || tipoBruto === 'vilao' ? tipoBruto : 'npc';
+      const antigoId = chaveId(valorCampo(registro, 'id'));
+
+      if (conteudoBruto) {
+        const conteudo = normalizarConteudo(conteudoBruto, chavesPericias);
+        conteudo.characterName = nomeNpc;
+        const id = randomUUID();
+        npcsPreparados.push({ id, nome: nomeNpc, tipo, conteudo });
+        if (!mapaNpcsNome.has(nomeNpc.toLowerCase())) mapaNpcsNome.set(nomeNpc.toLowerCase(), id);
+        if (antigoId && !mapaNpcsId.has(antigoId)) mapaNpcsId.set(antigoId, id);
+      } else {
+        // Exportações antigas não traziam a ficha; tenta reaproveitar uma ficha do mestre com o mesmo nome.
+        npcsSemConteudo.push({ antigoId, nome: nomeNpc, tipo });
+      }
+    }
+
+    const nomesPastasTexto = new Map<string, string>();
+    const valoresPastasTexto: { id: string; aventuraId: string; nome: string }[] = [];
+    function registrarPastaTexto(nomeBruto: string) {
+      const nomePasta = nomeBruto.trim().slice(0, 120);
+      if (!nomePasta) return null;
+      const chave = nomePasta.toLowerCase();
+      const existente = nomesPastasTexto.get(chave);
+      if (existente) return existente;
+      const id = randomUUID();
+      nomesPastasTexto.set(chave, id);
+      valoresPastasTexto.push({ id, aventuraId: '', nome: nomePasta });
+      return id;
+    }
+    const pastasTextoMeta = Array.isArray(meta.pastasTexto) ? meta.pastasTexto : [];
+    for (const entradaPasta of pastasTextoMeta) {
+      const registro = objetoRegistro(entradaPasta);
+      const nomePasta = typeof entradaPasta === 'string'
+        ? entradaPasta
+        : registro
+          ? textoCampo(registro, 'name', 'nome')
+          : '';
+      if (nomePasta) registrarPastaTexto(nomePasta);
+    }
+    for (const texto of textosPreparados) {
+      if (texto.pasta) registrarPastaTexto(texto.pasta);
+    }
+
+    const nomesPastasMapa = new Map<string, string>();
+    const valoresPastasMapa: { id: string; aventuraId: string; nome: string }[] = [];
+    function registrarPastaMapa(nomeBruto: string) {
+      const nomePasta = nomeBruto.trim().slice(0, 120);
+      if (!nomePasta) return null;
+      const chave = nomePasta.toLowerCase();
+      const existente = nomesPastasMapa.get(chave);
+      if (existente) return existente;
+      const id = randomUUID();
+      nomesPastasMapa.set(chave, id);
+      valoresPastasMapa.push({ id, aventuraId: '', nome: nomePasta });
+      return id;
+    }
+    const pastasMapaMeta = Array.isArray(meta.pastasMapa) ? meta.pastasMapa : [];
+    for (const entradaPasta of pastasMapaMeta) {
+      const registro = objetoRegistro(entradaPasta);
+      const nomePasta = typeof entradaPasta === 'string'
+        ? entradaPasta
+        : registro
+          ? textoCampo(registro, 'name', 'nome')
+          : '';
+      if (nomePasta) registrarPastaMapa(nomePasta);
+    }
+    for (const mapa of mapasPreparados) {
+      if (mapa.pasta) registrarPastaMapa(mapa.pasta);
+    }
+
+    const [nova] = await banco
+      .insert(aventuras)
+      .values({ usuarioId, nome })
+      .returning({
+        id: aventuras.id,
+        name: aventuras.nome,
+        favorite: aventuras.favorito,
+        createdAt: aventuras.criadoEm,
+        updatedAt: aventuras.atualizadoEm,
+      });
+
+    const imagensCriadas: { chaveS3: string | null; caminhoLocal: string | null }[] = [];
+    const npcIdsCriados: string[] = [];
+
+    try {
+      for (const pasta of valoresPastasTexto) pasta.aventuraId = nova.id;
+      for (const pasta of valoresPastasMapa) pasta.aventuraId = nova.id;
+
+      if (entidadesPreparadas.length > 0) {
+        await banco.insert(entidadesAventura).values(entidadesPreparadas.map((entidade) => ({
+          id: entidade.id,
+          aventuraId: nova.id,
+          nome: entidade.nome,
+          categoria: entidade.categoria,
+          cr: entidade.cr,
+          ca: entidade.ca,
+          hp: entidade.hp,
+          ataques: entidade.ataques,
+          nota: entidade.nota,
+        })));
+      }
+
+      if (catalogoPreparado.length > 0) {
+        await banco.insert(itensCatalogoAventura).values(catalogoPreparado.map((item) => ({
+          id: item.id,
+          aventuraId: nova.id,
+          nome: item.nome,
+          categoria: item.categoria,
+          descricao: item.descricao,
+          dano: item.dano,
+          defesa: item.defesa,
+          valor: item.valor,
+          icone: item.icone,
+        })));
+      } else {
+        await this.inserirItensPadrao(nova.id);
+      }
+
+      if (valoresPastasTexto.length > 0) {
+        await banco.insert(pastasTextoAventura).values(valoresPastasTexto);
+      }
+      if (valoresPastasMapa.length > 0) {
+        await banco.insert(pastasMapaAventura).values(valoresPastasMapa);
+      }
+
+      let npcCount = 0;
+      if (npcsPreparados.length > 0) {
+        await banco.insert(fichasNpc).values(npcsPreparados.map((npc) => ({
+          id: npc.id,
+          usuarioId,
+          nome: npc.nome,
+          tipo: npc.tipo,
+          conteudo: npc.conteudo,
+        })));
+        for (const npc of npcsPreparados) npcIdsCriados.push(npc.id);
+        await banco.insert(npcsAventura).values(
+          npcsPreparados.map((npc) => ({ aventuraId: nova.id, npcId: npc.id })),
+        ).onConflictDoNothing();
+        npcCount += npcsPreparados.length;
+      }
+      let ignoradosNpcs = 0;
+      if (npcsSemConteudo.length > 0) {
+        const existentes = await banco
+          .select({ id: fichasNpc.id, nome: fichasNpc.nome })
+          .from(fichasNpc)
+          .where(eq(fichasNpc.usuarioId, usuarioId));
+        const existentesPorNome = new Map(
+          existentes.map((npc) => [npc.nome.trim().toLowerCase(), npc.id]),
+        );
+        for (const npc of npcsSemConteudo) {
+          const existenteId = existentesPorNome.get(npc.nome.toLowerCase());
+          if (!existenteId) {
+            ignoradosNpcs += 1;
+            continue;
+          }
+          if (npc.antigoId && !mapaNpcsId.has(npc.antigoId)) mapaNpcsId.set(npc.antigoId, existenteId);
+          if (!mapaNpcsNome.has(npc.nome.toLowerCase())) mapaNpcsNome.set(npc.nome.toLowerCase(), existenteId);
+          await banco.insert(npcsAventura)
+            .values({ aventuraId: nova.id, npcId: existenteId })
+            .onConflictDoNothing();
+          npcCount += 1;
+        }
+      }
+
+      // Imagens: sobem para o S3 (quando configurado) ou disco antes dos textos,
+      // para que links de imagem nos textos apontem para os ids novos válidos.
+      let imageCount = 0;
+      const imagensMeta = await lerImagensDoZip(indice, raiz, meta);
+      for (const imagemMeta of imagensMeta) {
+        const entradaImagem = encontrarEntradaZip(indice, imagemMeta.arquivo, raiz);
+        if (!entradaImagem) continue;
+        let bytes: Buffer;
+        try {
+          bytes = await entradaImagem.async('nodebuffer');
+        } catch {
+          continue;
+        }
+        if (bytes.length === 0 || bytes.length > LIMITE_IMAGEM_BYTES) continue;
+        const mimeCandidato = MIMES_IMAGEM.includes(imagemMeta.mime as (typeof MIMES_IMAGEM)[number])
+          ? imagemMeta.mime
+          : mimePorArquivo(imagemMeta.arquivo);
+        if (!MIMES_IMAGEM.includes(mimeCandidato as (typeof MIMES_IMAGEM)[number])) continue;
+        const mime = mimeCandidato;
+        const itemId = randomUUID();
+        let chaveS3: string | null = null;
+        let caminhoLocal: string | null = null;
+
+        if (this.s3?.configurado) {
+          chaveS3 = `aventuras/${usuarioId}/${itemId}`;
+          try {
+            await this.s3.enviarObjeto({
+              chave: chaveS3,
+              corpo: bytes,
+              tipoConteudo: mime,
+              tamanhoConteudo: bytes.length,
+            });
+          } catch {
+            continue;
+          }
+        } else {
+          const extensao = EXTENSOES_IMAGEM[mime] ?? 'bin';
+          caminhoLocal = `aventuras/${usuarioId}/${itemId}.${extensao}`;
+          try {
+            await this.gravarLocal(caminhoLocal, bytes);
+          } catch {
+            continue;
+          }
+        }
+
+        imagensCriadas.push({ chaveS3, caminhoLocal });
+        await banco.insert(itensAventura).values({
+          id: itemId,
+          aventuraId: nova.id,
+          tipo: 'image',
+          titulo: (imagemMeta.titulo || 'Imagem').slice(0, 120),
+          imagemS3: chaveS3,
+          imagemLocal: caminhoLocal,
+          imagemDados: null,
+          imagemMime: mime,
+          imagemTamanho: bytes.length,
+        });
+        if (imagemMeta.antigoId && !mapaItensLinks.has(imagemMeta.antigoId)) {
+          mapaItensLinks.set(imagemMeta.antigoId, itemId);
+        }
+        imageCount += 1;
+      }
+
+      // Textos: lê os HTMLs do ZIP, remove o invólucro da exportação, reaponta
+      // links internos para os ids novos e sanitiza antes de gravar.
+      const textosLidos: { preparado: typeof textosPreparados[number]; html: string }[] = [];
+      for (const preparado of textosPreparados) {
+        const entradaTexto = encontrarEntradaZip(indice, preparado.arquivo, raiz);
+        if (!entradaTexto) continue;
+        let bytes: Buffer;
+        try {
+          bytes = await entradaTexto.async('nodebuffer');
+        } catch {
+          continue;
+        }
+        if (bytes.length > LIMITE_TEXTO_ZIP_BYTES) continue;
+        textosLidos.push({ preparado, html: bytes.toString('utf-8') });
+      }
+      let aventuraOrigemId = typeof meta.id === 'string' ? meta.id.trim() : '';
+      if (!aventuraOrigemId) {
+        aventuraOrigemId = detectarAventuraIdAntiga(textosLidos.map((texto) => texto.html));
+      }
+      const textosValues: {
+        id: string;
+        aventuraId: string;
+        pastaId: string | null;
+        tipo: 'text';
+        titulo: string;
+        conteudoHtml: string;
+      }[] = [];
+      for (const { preparado, html } of textosLidos) {
+        let conteudo = extrairConteudoHtml(html);
+        if (aventuraOrigemId) {
+          conteudo = this.remapearLinksTexto(
+            conteudo,
+            aventuraOrigemId,
+            nova.id,
+            mapaItensLinks,
+            mapaEntidadesId,
+            mapaMapasId,
+          ) ?? conteudo;
+          conteudo = this.remapearLinksNpcImportado(conteudo, mapaNpcsId);
+        }
+        if (conteudo.length > LIMITE_HTML) conteudo = conteudo.slice(0, LIMITE_HTML);
+        const pastaId = preparado.pasta
+          ? nomesPastasTexto.get(preparado.pasta.trim().toLowerCase()) ?? null
+          : null;
+        textosValues.push({
+          id: preparado.id,
+          aventuraId: nova.id,
+          pastaId,
+          tipo: 'text',
+          titulo: preparado.titulo,
+          conteudoHtml: sanitizarHtml(conteudo),
+        });
+      }
+      if (textosValues.length > 0) {
+        await banco.insert(itensAventura).values(textosValues);
+      }
+      const textCount = textosValues.length;
+
+      // Mapas: reaproveita o JSON original, remapeia referências e regrava em disco.
+      const agora = new Date();
+      const mapasValues: {
+        id: string;
+        aventuraId: string;
+        pastaId: string | null;
+        nome: string;
+        largura: number;
+        altura: number;
+        arquivo: string;
+        tamanho: number;
+        versao: number;
+        elementCount: number;
+        criadoEm: Date;
+        atualizadoEm: Date;
+      }[] = [];
+      for (const preparado of mapasPreparados) {
+        let chao: Record<string, string> = {};
+        let elements: ElementoMapaPessoal[] = [];
+        if (preparado.arquivo) {
+          const entradaMapa = encontrarEntradaZip(indice, preparado.arquivo, raiz);
+          if (entradaMapa) {
+            try {
+              const bytes = await entradaMapa.async('nodebuffer');
+              if (bytes.length <= LIMITE_MAPA_ZIP_BYTES) {
+                const dado = JSON.parse(bytes.toString('utf-8')) as {
+                  chao?: unknown;
+                  elements?: unknown;
+                  elementos?: unknown;
+                };
+                if (dado.chao && typeof dado.chao === 'object' && !Array.isArray(dado.chao)) {
+                  chao = Object.fromEntries(
+                    Object.entries(dado.chao as Record<string, unknown>)
+                      .filter((entrada): entrada is [string, string] => typeof entrada[1] === 'string'),
+                  );
+                }
+                const brutos = Array.isArray(dado.elements)
+                  ? dado.elements
+                  : Array.isArray(dado.elementos)
+                    ? dado.elementos
+                    : [];
+                elements = brutos.filter(
+                  (elemento): elemento is ElementoMapaPessoal =>
+                    !!elemento && typeof elemento === 'object' && !Array.isArray(elemento),
+                );
+              }
+            } catch {
+              chao = {};
+              elements = [];
+            }
+          }
+        }
+
+        const remapeados = elements.map((elemento) => this.remapearElementoImportado(elemento, {
+          entidadesId: mapaEntidadesId,
+          entidadesNome: mapaEntidadesNome,
+          npcsId: mapaNpcsId,
+          npcsNome: mapaNpcsNome,
+          mapasId: mapaMapasId,
+          mapasNome: mapaMapasNome,
+          textosId: mapaItensLinks,
+          catalogoId: mapaCatalogoId,
+          catalogoNome: mapaCatalogoNome,
+        }));
+
+        let validados: ElementoMapaPessoal[];
+        try {
+          validados = validarElementosMapa(remapeados as unknown as Parameters<typeof validarElementosMapa>[0]);
+        } catch {
+          // Mapa vindo de exportação válida mas com formato legado: preserva os dados.
+          validados = remapeados;
+        }
+
+        const payload = JSON.stringify({ versao: 2, chao, elements: validados }, null, 2);
+        const caminhoRelativo = `mapas-aventura/${nova.id}/${preparado.id}.json`;
+        await this.gravarLocal(caminhoRelativo, Buffer.from(payload, 'utf-8'));
+        const pastaId = preparado.pasta
+          ? nomesPastasMapa.get(preparado.pasta.trim().toLowerCase()) ?? null
+          : null;
+        mapasValues.push({
+          id: preparado.id,
+          aventuraId: nova.id,
+          pastaId,
+          nome: preparado.nome,
+          largura: preparado.largura,
+          altura: preparado.altura,
+          arquivo: caminhoRelativo,
+          tamanho: Buffer.byteLength(payload, 'utf-8'),
+          versao: 2,
+          elementCount: validados.length,
+          criadoEm: agora,
+          atualizadoEm: agora,
+        });
+      }
+      if (mapasValues.length > 0) {
+        await banco.insert(mapasAventura).values(mapasValues);
+      }
+
+      await this.tocarAventura(nova.id);
+
+      return {
+        ...nova,
+        textCount,
+        imageCount,
+        mapCount: mapasValues.length,
+        entityCount: entidadesPreparadas.length,
+        npcCount,
+        ignoredNpcCount: ignoradosNpcs,
+        itemCount: catalogoPreparado.length,
+        folderCount: valoresPastasTexto.length,
+      };
+    } catch (erro) {
+      await banco.delete(aventuras).where(eq(aventuras.id, nova.id)).catch(() => undefined);
+      await rm(resolve(process.cwd(), DIRETORIO_PUBLICO, 'mapas-aventura', nova.id), {
+        recursive: true,
+        force: true,
+      }).catch(() => undefined);
+      await this.excluirObjetos(imagensCriadas.map((imagem) => imagem.chaveS3)).catch(() => undefined);
+      await this.excluirLocais(imagensCriadas.map((imagem) => imagem.caminhoLocal)).catch(() => undefined);
+      if (npcIdsCriados.length > 0) {
+        await banco.delete(fichasNpc).where(inArray(fichasNpc.id, npcIdsCriados)).catch(() => undefined);
+      }
+      throw erro;
+    }
   }
 
   async renomear(usuarioId: string, aventuraId: string, dados: RenomearAventuraDto) {
@@ -1115,6 +1761,64 @@ export class ServicoAventuras {
     });
 
     return { ...elemento, referencia, destino, texto, lootItems };
+  }
+
+  /** Remapeia os vínculos de um elemento importado, aceitando fallback pelo nome. */
+  private remapearElementoImportado(
+    elemento: ElementoMapaPessoal,
+    mapas: {
+      entidadesId: Map<string, string>;
+      entidadesNome: Map<string, string>;
+      npcsId: Map<string, string>;
+      npcsNome: Map<string, string>;
+      mapasId: Map<string, string>;
+      mapasNome: Map<string, string>;
+      textosId: Map<string, string>;
+      catalogoId: Map<string, string>;
+      catalogoNome: Map<string, string>;
+    },
+  ): ElementoMapaPessoal {
+    let referencia = elemento.referencia ?? null;
+    if (referencia?.tipo === 'entidade') {
+      const novoId = mapas.entidadesId.get(chaveId(referencia.id))
+        ?? mapas.entidadesNome.get((referencia.nome ?? '').trim().toLowerCase());
+      referencia = novoId ? { ...referencia, id: novoId } : null;
+    } else if (referencia?.tipo === 'npc') {
+      const novoId = mapas.npcsId.get(chaveId(referencia.id))
+        ?? mapas.npcsNome.get((referencia.nome ?? '').trim().toLowerCase());
+      referencia = novoId ? { ...referencia, id: novoId } : null;
+    }
+
+    let destino = elemento.destino ?? null;
+    if (destino) {
+      const novoMapaId = mapas.mapasId.get(chaveId(destino.mapaId))
+        ?? mapas.mapasNome.get((destino.nome ?? '').trim().toLowerCase());
+      destino = novoMapaId ? { ...destino, mapaId: novoMapaId } : null;
+    }
+
+    let texto = elemento.texto ?? null;
+    if (texto) {
+      const novoItemId = mapas.textosId.get(chaveId(texto.itemId));
+      texto = novoItemId ? { ...texto, itemId: novoItemId } : null;
+    }
+
+    const lootItems = (Array.isArray(elemento.lootItems) ? elemento.lootItems : []).map((item) => {
+      if (!item || !item.itemId) return item;
+      const novoId = mapas.catalogoId.get(chaveId(item.itemId))
+        ?? mapas.catalogoNome.get((item.nome ?? '').trim().toLowerCase());
+      return novoId ? { ...item, itemId: novoId } : { ...item, itemId: null };
+    });
+
+    return { ...elemento, referencia, destino, texto, lootItems };
+  }
+
+  /** Reaponta links `/dnd/npcs/{id}` de NPCs recriados na importação. */
+  private remapearLinksNpcImportado(html: string, mapaNpcs: Map<string, string>) {
+    if (mapaNpcs.size === 0) return html;
+    return html.replace(/\/dnd\/npcs\/([0-9a-f-]{36})/gi, (original, id: string) => {
+      const novoId = mapaNpcs.get(id.toLowerCase());
+      return novoId ? `/dnd/npcs/${novoId}` : original;
+    });
   }
 
   private async exigirPasta(aventuraId: string, pastaId: string) {

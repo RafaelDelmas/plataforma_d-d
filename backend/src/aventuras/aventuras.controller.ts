@@ -16,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SessaoAtual, type SessaoAtiva } from '../autenticacao/sessao.js';
 import { LIMITE_IMAGEM_BYTES, MIMES_IMAGEM } from './aventuras.conteudo.js';
+import { LIMITE_ZIP_BYTES } from './aventuras.importacao.js';
 import { ServicoAventuras } from './aventuras.service.js';
 import { CriarAventuraDto, CriarItemTextoDto, DuplicarAventuraDto, EntidadeDto, FavoritarAventuraDto, ItemCatalogoDto, MoverItemTextoDto, PastaTextoDto, RenomearAventuraDto, SalvarItemTextoDto } from './aventuras.dto.js';
 
@@ -33,6 +34,15 @@ export class ControladorAventuras {
   @Header('Cache-Control', 'no-store')
   criar(@SessaoAtual() sessao: SessaoAtiva, @Body() dados: CriarAventuraDto) {
     return this.aventuras.criar(sessao.usuario.id, dados);
+  }
+
+  @Post('import')
+  @Header('Cache-Control', 'no-store')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: LIMITE_ZIP_BYTES, files: 1 },
+  }))
+  importar(@SessaoAtual() sessao: SessaoAtiva, @UploadedFile() arquivo?: Express.Multer.File) {
+    return this.aventuras.importarZip(sessao.usuario.id, arquivo);
   }
 
   @Get(':id')

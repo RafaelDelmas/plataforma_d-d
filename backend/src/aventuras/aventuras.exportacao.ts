@@ -72,6 +72,7 @@ export type CriaturaExportacao = {
 };
 
 export type EntidadeExportacao = {
+  id?: string;
   name: string;
   category: string;
   cr: number | null;
@@ -82,6 +83,7 @@ export type EntidadeExportacao = {
 };
 
 export type ItemCatalogoExportacao = {
+  id?: string;
   name: string;
   category: string;
   description: string;
@@ -92,6 +94,7 @@ export type ItemCatalogoExportacao = {
 };
 
 export type ImagemExportacao = {
+  id: string;
   title: string;
   mime: string;
   data: Buffer;
@@ -658,6 +661,8 @@ export async function montarZipAventura(dados: DadosExportacaoAventura) {
   const idsPastasTextoPorId = new Map(dados.pastasTexto.map((pasta) => [pasta.id, pasta.name]));
   const idsPastasMapaPorId = new Map(dados.pastasMapa.map((pasta) => [pasta.id, pasta.name]));
   pastaRaiz.file('aventura.json', JSON.stringify({
+    versao: 2,
+    id: dados.aventura.id,
     nome: dados.aventura.name,
     exportadoEm: new Date().toISOString(),
     criadaEm: dados.aventura.createdAt,
@@ -679,10 +684,40 @@ export async function montarZipAventura(dados: DadosExportacaoAventura) {
       elementos: mapa.elementCount,
       arquivo: mapa.arquivoZip ?? null,
     })),
-    npcs: dados.npcs.map((npc) => ({ id: npc.id, nome: npc.name, tipo: npc.kind })),
+    imagens: dados.imagens.map((imagem, indice) => ({
+      id: imagem.id,
+      titulo: imagem.title,
+      mime: imagem.mime,
+      arquivo: arquivosImagens[indice] ?? null,
+    })),
+    npcs: dados.npcs.map((npc) => ({
+      id: npc.id,
+      nome: npc.name,
+      tipo: npc.kind,
+      // Conteúdo completo da ficha para a aventura poder ser reimportada do ZIP.
+      conteudo: npc.content,
+    })),
     criaturasPersonalizadas: dados.criaturas,
-    entidades: dados.entidades,
-    catalogo: dados.catalogo,
+    entidades: dados.entidades.map((entidade) => ({
+      id: entidade.id ?? null,
+      name: entidade.name,
+      category: entidade.category,
+      cr: entidade.cr,
+      ca: entidade.ca,
+      hp: entidade.hp,
+      attacks: entidade.attacks,
+      note: entidade.note,
+    })),
+    catalogo: dados.catalogo.map((item) => ({
+      id: item.id ?? null,
+      name: item.name,
+      category: item.category,
+      description: item.description,
+      damage: item.damage,
+      defense: item.defense,
+      value: item.value,
+      icon: item.icon,
+    })),
   }, null, 2));
 
   const conteudo = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });

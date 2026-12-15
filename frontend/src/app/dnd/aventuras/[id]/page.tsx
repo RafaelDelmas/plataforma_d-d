@@ -82,12 +82,12 @@ export default async function PaginaAventura({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; importada?: string }>;
 }) {
   const usuario = await exigirUsuario();
   const podeMestre = usuario.role === 'admin' || usuario.isMaster;
   const { id } = await params;
-  const { erro } = await searchParams;
+  const { erro, importada } = await searchParams;
   const token = await obterTokenSessao();
   const resposta = await requisitarApi(`/adventures/${encodeURIComponent(id)}`, undefined, token).catch(() => null);
   if (resposta?.status === 401) redirect('/login');
@@ -215,6 +215,9 @@ export default async function PaginaAventura({
       </header>
 
       {erro && <p className="aviso erro" role="alert">{erro}</p>}
+      {importada === '1' && (
+        <p className="aviso" role="status">Aventura importada com sucesso.</p>
+      )}
 
       <div className="barra-aventura">
         <form action={renomearAventura} className="formulario-simples formulario-inline">
