@@ -77,7 +77,7 @@ export type EntidadeExportacao = {
   cr: number | null;
   ca: number | null;
   hp: string | null;
-  attack: string | null;
+  attacks: string[];
   note: string;
 };
 
@@ -562,7 +562,7 @@ async function montarExcel(dados: DadosExportacaoAventura, arquivosImagens: stri
     { header: 'CR', key: 'cr', width: 8 },
     { header: 'CA', key: 'ca', width: 8 },
     { header: 'PV', key: 'hp', width: 18 },
-    { header: 'Ataque', key: 'ataque', width: 30 },
+    { header: 'Ataques', key: 'ataques', width: 40 },
     { header: 'Nota', key: 'nota', width: 60 },
   ], dados.entidades.map((entidade) => ({
     nome: entidade.name,
@@ -570,7 +570,7 @@ async function montarExcel(dados: DadosExportacaoAventura, arquivosImagens: stri
     cr: entidade.cr ?? '',
     ca: entidade.ca ?? '',
     hp: texto(entidade.hp),
-    ataque: texto(entidade.attack),
+    ataques: (entidade.attacks ?? []).join('\n'),
     nota: entidade.note,
   })));
 

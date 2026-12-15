@@ -461,7 +461,8 @@ export const entidadesAventura = pgTable('adventure_entities', {
   cr: real('cr'),
   ca: integer('ca'),
   hp: varchar('hp', { length: 60 }),
-  ataque: varchar('attack', { length: 120 }),
+  /** Lista de ataques da entidade (antes era um único campo `attack`). */
+  ataques: jsonb('attacks').$type<string[]>().notNull(),
   nota: varchar('note', { length: 2000 }).default('').notNull(),
   criadoEm: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   atualizadoEm: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

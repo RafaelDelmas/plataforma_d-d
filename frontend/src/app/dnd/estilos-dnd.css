@@ -2505,6 +2505,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 .cartao-criatura dt { color: var(--dnd-texto-suave); font-size: .72rem; text-transform: uppercase; }
 .cartao-criatura dd { margin: 0; font-size: .85rem; font-weight: 700; }
 .ataque-criatura { margin: 0; font-size: .84rem; color: var(--dnd-texto); }
+.ataques-criatura { display: grid; gap: .15rem; }
 .nota-criatura { margin: 0; font-size: .78rem; color: var(--dnd-texto-suave); }
 
 /* Ações nas criaturas personalizadas (admin) e nas entidades da aventura */

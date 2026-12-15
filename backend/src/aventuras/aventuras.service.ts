@@ -55,11 +55,19 @@ const colunasEntidade = {
   cr: entidadesAventura.cr,
   ca: entidadesAventura.ca,
   hp: entidadesAventura.hp,
-  attack: entidadesAventura.ataque,
+  attacks: entidadesAventura.ataques,
   note: entidadesAventura.nota,
   createdAt: entidadesAventura.criadoEm,
   updatedAt: entidadesAventura.atualizadoEm,
 };
+
+function normalizarAtaquesEntidade(ataques: string[] | undefined) {
+  return (ataques ?? [])
+    .map((ataque) => ataque.trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((ataque) => ataque.slice(0, 120));
+}
 
 const colunasItemCatalogo = {
   id: itensCatalogoAventura.id,
@@ -177,7 +185,7 @@ export class ServicoAventuras {
           cr: entidadesAventura.cr,
           ca: entidadesAventura.ca,
           hp: entidadesAventura.hp,
-          ataque: entidadesAventura.ataque,
+          ataques: entidadesAventura.ataques,
           nota: entidadesAventura.nota,
         })
         .from(entidadesAventura)
@@ -193,7 +201,7 @@ export class ServicoAventuras {
           cr: entidade.cr,
           ca: entidade.ca,
           hp: entidade.hp,
-          ataque: entidade.ataque,
+          ataques: entidade.ataques,
           nota: entidade.nota,
         }));
         entidades.forEach((entidade, indice) => mapaEntidades.set(entidade.id, novasEntidades[indice].id));
@@ -527,7 +535,7 @@ export class ServicoAventuras {
         cr: entidade.cr,
         ca: entidade.ca,
         hp: entidade.hp,
-        attack: entidade.attack,
+        attacks: entidade.attacks,
         note: entidade.note,
       })),
       catalogo: catalogo.map((item) => ({
@@ -831,7 +839,7 @@ export class ServicoAventuras {
         cr: dados.cr ?? null,
         ca: dados.ca ?? null,
         hp: dados.hp?.trim() || null,
-        ataque: dados.attack?.trim() || null,
+        ataques: normalizarAtaquesEntidade(dados.attacks),
         nota: dados.note.trim(),
       })
       .returning(colunasEntidade);
@@ -850,7 +858,7 @@ export class ServicoAventuras {
         cr: dados.cr ?? null,
         ca: dados.ca ?? null,
         hp: dados.hp?.trim() || null,
-        ataque: dados.attack?.trim() || null,
+        ataques: normalizarAtaquesEntidade(dados.attacks),
         nota: dados.note.trim(),
         atualizadoEm: new Date(),
       })

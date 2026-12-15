@@ -1,0 +1,1 @@
+ALTER TABLE "adventure_entities" DROP COLUMN "attack";

@@ -34,7 +34,7 @@ type DadosEntidade = {
   cr?: number;
   ca?: number;
   hp?: string;
-  attack?: string;
+  attacks?: string[];
   note: string;
 };
 
@@ -44,7 +44,11 @@ function lerEntidade(formulario: FormData): { erro: string } | DadosEntidade {
   const brutoCr = lerTexto(formulario, 'cr').trim().replace(',', '.');
   const brutoCa = lerTexto(formulario, 'ca').trim();
   const hp = lerTexto(formulario, 'hp').trim();
-  const attack = lerTexto(formulario, 'attack').trim();
+  const attacks = formulario
+    .getAll('attacks')
+    .filter((valor): valor is string => typeof valor === 'string')
+    .map((valor) => valor.trim())
+    .filter(Boolean);
   const note = lerTexto(formulario, 'note').trim();
 
   if (!name || name.length > 120) return { erro: 'Informe um nome de até 120 caracteres.' };
@@ -70,10 +74,11 @@ function lerEntidade(formulario: FormData): { erro: string } | DadosEntidade {
     entidade.hp = hp;
   }
 
-  if (attack) {
-    if (attack.length > 120) return { erro: 'O ataque pode ter no máximo 120 caracteres.' };
-    entidade.attack = attack;
+  if (attacks.length > 20) return { erro: 'Informe no máximo 20 ataques.' };
+  for (const ataque of attacks) {
+    if (ataque.length > 120) return { erro: 'Cada ataque pode ter no máximo 120 caracteres.' };
   }
+  if (attacks.length > 0) entidade.attacks = attacks;
 
   return entidade;
 }
@@ -85,7 +90,7 @@ function corpoDaEntidade(entidade: DadosEntidade) {
     cr: entidade.cr,
     ca: entidade.ca,
     hp: entidade.hp,
-    attack: entidade.attack,
+    attacks: entidade.attacks ?? [],
     note: entidade.note,
   });
 }

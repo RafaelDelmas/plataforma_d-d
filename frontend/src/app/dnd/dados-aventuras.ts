@@ -48,7 +48,7 @@ export type EntidadeAventura = {
   cr: number | null;
   ca: number | null;
   hp: string | null;
-  attack: string | null;
+  attacks: string[];
   note: string;
   createdAt: string;
   updatedAt: string;

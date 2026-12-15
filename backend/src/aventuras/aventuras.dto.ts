@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsInt,
   IsNotEmpty,
@@ -102,9 +104,11 @@ export class EntidadeDto {
   hp?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  attack?: string;
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  attacks?: string[];
 
   @IsString()
   @MaxLength(2000)

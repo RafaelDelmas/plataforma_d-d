@@ -17,6 +17,7 @@ type Props = {
 
 export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
   const [editando, setEditando] = useState<EntidadeAventura | null>(null);
+  const [versaoFormulario, setVersaoFormulario] = useState(0);
   const [importando, setImportando] = useState(false);
   const [busca, setBusca] = useState('');
   const [secoesAbertas, setSecoesAbertas] = useState<string[]>(['entidades']);
@@ -44,8 +45,12 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
     return entidades.filter((entidade) => {
       if (categoriaAtiva && entidade.category !== categoriaAtiva) return false;
       if (!termo) return true;
-      return [entidade.name, entidade.category, entidade.attack ?? '', entidade.note ?? '']
-        .some((valor) => valor.toLowerCase().includes(termo));
+      return [
+        entidade.name,
+        entidade.category,
+        ...(entidade.attacks ?? []),
+        entidade.note ?? '',
+      ].some((valor) => valor.toLowerCase().includes(termo));
     });
   }, [entidades, buscaEntidade, categoriaAtiva]);
 
@@ -63,6 +68,7 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
 
   function concluirEdicao() {
     setEditando(null);
+    setVersaoFormulario((versao) => versao + 1);
     setSecoesAbertas((atuais) => [...atuais.filter((id) => id !== 'nova'), 'entidades']);
   }
 
@@ -89,7 +95,7 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
                   <input
                     type="search"
                     value={buscaEntidade}
-                    placeholder="Nome, tipo, ataque ou nota…"
+                    placeholder="Nome, tipo, ataque(s) ou nota…"
                     onChange={(evento) => setBuscaEntidade(evento.target.value)}
                   />
                 </label>
@@ -137,7 +143,13 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
                           {entidade.hp && <div><dt>Vida</dt><dd>{entidade.hp}</dd></div>}
                         </dl>
                       )}
-                      {entidade.attack && <p className="ataque-criatura">{entidade.attack}</p>}
+                      {(entidade.attacks?.length ?? 0) > 0 && (
+                        <div className="ataques-criatura">
+                          {entidade.attacks.map((ataque, indice) => (
+                            <p key={indice} className="ataque-criatura">{ataque}</p>
+                          ))}
+                        </div>
+                      )}
                       {entidade.note && <p className="nota-criatura">{entidade.note}</p>}
 
                       <div className="acoes-criatura">
@@ -183,7 +195,7 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
         : 'NPC, criatura, organização, item ou local',
       conteudo: (
         <FormularioEntidade
-          key={editando?.id ?? 'nova'}
+          key={`${editando?.id ?? 'nova'}-${versaoFormulario}`}
           aventuraId={aventuraId}
           entidade={editando}
           aoConcluir={concluirEdicao}
@@ -248,7 +260,7 @@ export function CatalogoEntidades({ aventuraId, entidades, criaturas }: Props) {
                           <input type="hidden" name="cr" value={criatura.cr} />
                           <input type="hidden" name="ca" value={criatura.ca} />
                           <input type="hidden" name="hp" value={criatura.hp} />
-                          <input type="hidden" name="attack" value={criatura.ataque} />
+                          <input type="hidden" name="attacks" value={criatura.ataque} />
                           <input type="hidden" name="note" value={criatura.nota} />
                           <button type="submit" className="botao-dnd">Importar</button>
                         </form>
