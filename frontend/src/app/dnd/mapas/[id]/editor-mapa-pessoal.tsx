@@ -149,6 +149,17 @@ function lerChaveCelula(chave: string) {
   return { coluna: c, linha: r };
 }
 
+function celulaValida(coluna: number, linha: number) {
+  return (
+    Number.isInteger(coluna) &&
+    Number.isInteger(linha) &&
+    coluna >= 0 &&
+    linha >= 0 &&
+    coluna <= LIMITE_COORDENADA &&
+    linha <= LIMITE_COORDENADA
+  );
+}
+
 /** Primeira célula livre em volta de uma posição (para duplicar elementos sem sobrepor). */
 function proximaCelulaLivre(elementos: ElementoMapa[], coluna: number, linha: number) {
   const ocupadas = new Set(elementos.map((elemento) => chaveCelula(elemento.column, elemento.row)));
@@ -161,11 +172,20 @@ function proximaCelulaLivre(elementos: ElementoMapa[], coluna: number, linha: nu
         { coluna: coluna + raio, linha: linha + deslocamento },
       ];
       for (const candidato of candidatos) {
+        // Nunca devolve célula fora do limite aceito pelo servidor (0..99).
+        if (!celulaValida(candidato.coluna, candidato.linha)) continue;
         if (!ocupadas.has(chaveCelula(candidato.coluna, candidato.linha))) return candidato;
       }
     }
   }
-  return { coluna: coluna + 1, linha };
+  for (let linhaAtual = 0; linhaAtual <= LIMITE_COORDENADA; linhaAtual += 1) {
+    for (let colunaAtual = 0; colunaAtual <= LIMITE_COORDENADA; colunaAtual += 1) {
+      if (!ocupadas.has(chaveCelula(colunaAtual, linhaAtual))) {
+        return { coluna: colunaAtual, linha: linhaAtual };
+      }
+    }
+  }
+  return { coluna, linha };
 }
 
 /** Editor de loot de um elemento: catálogo da aventura + entradas manuais. */
@@ -615,6 +635,7 @@ export function EditorMapaPessoal({
 
   const pintarCelula = useCallback(
     (coluna: number, linha: number) => {
+      if (!celulaValida(coluna, linha)) return;
       const chave = chaveCelula(coluna, linha);
       if (ultimaPintadaRef.current === chave) return;
       ultimaPintadaRef.current = chave;
@@ -697,10 +718,11 @@ export function EditorMapaPessoal({
 
   const preencherRetangulo = useCallback(
     (area: RetanguloChao) => {
-      const minCol = Math.min(area.inicio.coluna, area.fim.coluna);
-      const maxCol = Math.max(area.inicio.coluna, area.fim.coluna);
-      const minLinha = Math.min(area.inicio.linha, area.fim.linha);
-      const maxLinha = Math.max(area.inicio.linha, area.fim.linha);
+      const minCol = Math.max(0, Math.min(area.inicio.coluna, area.fim.coluna));
+      const maxCol = Math.min(LIMITE_COORDENADA, Math.max(area.inicio.coluna, area.fim.coluna));
+      const minLinha = Math.max(0, Math.min(area.inicio.linha, area.fim.linha));
+      const maxLinha = Math.min(LIMITE_COORDENADA, Math.max(area.inicio.linha, area.fim.linha));
+      if (minCol > maxCol || minLinha > maxLinha) return;
 
       if (modo === 'retangulo-borracha') {
         // Retângulo de borracha: apaga o chão da área inteira e remove os
@@ -997,6 +1019,7 @@ export function EditorMapaPessoal({
 
   const colocarElemento = useCallback(
     (coluna: number, linha: number) => {
+      if (!celulaValida(coluna, linha)) return;
       const existente = elementos.find(
         (e) => e.column === coluna && e.row === linha,
       );
@@ -1053,7 +1076,7 @@ export function EditorMapaPessoal({
 
   const moverSelecionado = useCallback(
     (coluna: number, linha: number) => {
-      if (!selecionadoId) return;
+      if (!selecionadoId || !celulaValida(coluna, linha)) return;
       setElementos((atual) =>
         atual.map((el) =>
           el.id === selecionadoId ? { ...el, column: coluna, row: linha } : el,
@@ -1112,11 +1135,13 @@ export function EditorMapaPessoal({
       registrarHistorico();
       pintarCelula(celula.coluna, celula.linha);
     } else if (modoEfetivo === 'retangulo-chao' || modoEfetivo === 'retangulo-borracha') {
+      if (!celulaValida(celula.coluna, celula.linha)) return;
       registrarHistorico();
       const area = { inicio: celula, fim: celula };
       retanguloRef.current = area;
       setRetangulo(area);
     } else if (modoEfetivo === 'colocar-sprite' || modoEfetivo === 'colocar-titulo') {
+      if (!celulaValida(celula.coluna, celula.linha)) return;
       const ocupada = elementos.some((e) => e.column === celula.coluna && e.row === celula.linha);
       if (!ocupada) registrarHistorico();
       colocarElemento(celula.coluna, celula.linha);
@@ -1242,7 +1267,7 @@ export function EditorMapaPessoal({
 
     if (arrastoRef.current && selecionadoId) {
       const celula = celulaDoMouse(evento.clientX, evento.clientY);
-      if (celula) {
+      if (celula && celulaValida(celula.coluna, celula.linha)) {
         const ocupada = estadoRef.current.elementos.some(
           (item) =>
             item.id !== selecionadoId &&
