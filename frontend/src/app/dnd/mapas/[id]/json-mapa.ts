@@ -8,16 +8,16 @@ import type {
   TipoElementoMapa,
 } from '../../dados-ficha';
 import { iconesMapa } from '../../icones-mapa';
+import { LIMITE_COORDENADA } from './geradores-mapa';
 import { juntarValorChao, separarValorChao } from './texturas-chao';
 
 const ICONES = new Set<string>(iconesMapa.map((item) => item.chave));
 const COR_VALIDA = /^#[0-9a-fA-F]{6}$/;
-const CHAVE_CELULA = /^\d+:\d+$/;
+const CHAVE_CELULA = /^-?\d+:-?\d+$/;
 const UUID_VALIDO = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const LIMITE_ELEMENTOS = 200;
 const LIMITE_CELULAS_CHAO = 50_000;
-const LIMITE_COORDENADA = 99;
 
 export type MapaParaExportar = {
   nome: string;
@@ -96,12 +96,12 @@ function normalizarChao(bruto: unknown): Record<string, string> {
     if (
       !Number.isInteger(coluna) ||
       !Number.isInteger(linha) ||
-      coluna < 0 ||
-      linha < 0 ||
-      coluna > LIMITE_COORDENADA ||
-      linha > LIMITE_COORDENADA
+      Math.abs(coluna) > LIMITE_COORDENADA ||
+      Math.abs(linha) > LIMITE_COORDENADA
     ) {
-      throw new Error(`Célula de chão fora do limite 0..${LIMITE_COORDENADA}: "${chave}".`);
+      throw new Error(
+        `Célula de chão fora do limite -${LIMITE_COORDENADA}..${LIMITE_COORDENADA}: "${chave}".`,
+      );
     }
     if (typeof valor !== 'string') {
       throw new Error(`Cor inválida na célula "${chave}": use o formato "#rrggbb".`);
@@ -172,13 +172,11 @@ function normalizarElemento(
   if (
     column === null ||
     row === null ||
-    column < 0 ||
-    row < 0 ||
-    column > LIMITE_COORDENADA ||
-    row > LIMITE_COORDENADA
+    Math.abs(column) > LIMITE_COORDENADA ||
+    Math.abs(row) > LIMITE_COORDENADA
   ) {
     throw new Error(
-      `Elemento ${indice + 1}: coluna/linha precisam ser inteiros de 0 a ${LIMITE_COORDENADA}.`,
+      `Elemento ${indice + 1}: coluna/linha precisam ser inteiros de -${LIMITE_COORDENADA} a ${LIMITE_COORDENADA}.`,
     );
   }
   const celula = `${column}:${row}`;

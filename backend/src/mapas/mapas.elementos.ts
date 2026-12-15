@@ -8,6 +8,9 @@ import type {
 } from '../banco/esquema.js';
 import type { ElementoMapaPessoalDto } from './mapas.dto.js';
 
+/** Faixa prática de coordenadas do quadro infinito (aceita negativas e positivas). */
+export const LIMITE_COORDENADA = 1_000_000;
+
 /**
  * Normaliza e valida os elementos de um mapa. É compartilhado entre a
  * biblioteca pessoal e os mapas das aventuras para que o JSON em disco siga o
@@ -21,8 +24,14 @@ export function validarElementosMapa(elementos: ElementoMapaPessoalDto[]): Eleme
     const nome = elemento.name.trim();
     if (!nome) throw new ConflictException('Todo elemento precisa de um nome.');
 
-    // Mapa infinito: não há limite de coluna/linha. Apenas coordenadas inteiras.
-    if (!Number.isInteger(elemento.column) || !Number.isInteger(elemento.row)) {
+    // Mapa infinito: aceita coordenadas negativas e positivas, desde que
+    // inteiras e dentro da faixa prática de -1.000.000 a 1.000.000.
+    if (
+      !Number.isSafeInteger(elemento.column) ||
+      !Number.isSafeInteger(elemento.row) ||
+      Math.abs(elemento.column) > LIMITE_COORDENADA ||
+      Math.abs(elemento.row) > LIMITE_COORDENADA
+    ) {
       throw new ConflictException('Posição do elemento inválida.');
     }
 

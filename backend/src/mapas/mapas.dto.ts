@@ -114,14 +114,12 @@ export class ElementoMapaPessoalDto {
   @IsUUID()
   spriteId?: string | null;
 
+  // Quadro infinito: aceita coordenadas negativas e positivas (o serviço
+  // valida inteiros seguros dentro da faixa prática de -1.000.000 a 1.000.000).
   @IsInt()
-  @Min(0)
-  @Max(99)
   column!: number;
 
   @IsInt()
-  @Min(0)
-  @Max(99)
   row!: number;
 
   @IsOptional()

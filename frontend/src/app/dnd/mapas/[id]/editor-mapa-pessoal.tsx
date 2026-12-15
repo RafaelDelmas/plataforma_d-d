@@ -153,17 +153,15 @@ function celulaValida(coluna: number, linha: number) {
   return (
     Number.isInteger(coluna) &&
     Number.isInteger(linha) &&
-    coluna >= 0 &&
-    linha >= 0 &&
-    coluna <= LIMITE_COORDENADA &&
-    linha <= LIMITE_COORDENADA
+    Math.abs(coluna) <= LIMITE_COORDENADA &&
+    Math.abs(linha) <= LIMITE_COORDENADA
   );
 }
 
 /** Primeira célula livre em volta de uma posição (para duplicar elementos sem sobrepor). */
 function proximaCelulaLivre(elementos: ElementoMapa[], coluna: number, linha: number) {
   const ocupadas = new Set(elementos.map((elemento) => chaveCelula(elemento.column, elemento.row)));
-  for (let raio = 1; raio < 60; raio += 1) {
+  for (let raio = 1; raio < 300; raio += 1) {
     for (let deslocamento = -raio; deslocamento <= raio; deslocamento += 1) {
       const candidatos = [
         { coluna: coluna + deslocamento, linha: linha - raio },
@@ -172,16 +170,23 @@ function proximaCelulaLivre(elementos: ElementoMapa[], coluna: number, linha: nu
         { coluna: coluna + raio, linha: linha + deslocamento },
       ];
       for (const candidato of candidatos) {
-        // Nunca devolve célula fora do limite aceito pelo servidor (0..99).
         if (!celulaValida(candidato.coluna, candidato.linha)) continue;
         if (!ocupadas.has(chaveCelula(candidato.coluna, candidato.linha))) return candidato;
       }
     }
   }
-  for (let linhaAtual = 0; linhaAtual <= LIMITE_COORDENADA; linhaAtual += 1) {
-    for (let colunaAtual = 0; colunaAtual <= LIMITE_COORDENADA; colunaAtual += 1) {
-      if (!ocupadas.has(chaveCelula(colunaAtual, linhaAtual))) {
-        return { coluna: colunaAtual, linha: linhaAtual };
+  // Fallback improvável (o mapa aceita no máximo 200 elementos): procura perto da origem.
+  for (let deslocamento = 0; deslocamento < 300; deslocamento += 1) {
+    const candidatos = [
+      { coluna: deslocamento, linha: 0 },
+      { coluna: 0, linha: deslocamento },
+      { coluna: -deslocamento, linha: 0 },
+      { coluna: 0, linha: -deslocamento },
+    ];
+    for (const candidato of candidatos) {
+      if (celulaValida(candidato.coluna, candidato.linha) &&
+          !ocupadas.has(chaveCelula(candidato.coluna, candidato.linha))) {
+        return candidato;
       }
     }
   }
@@ -553,10 +558,7 @@ export function EditorMapaPessoal({
       );
       const valido = propostas.every(
         (proposta) =>
-          proposta.column >= 0 &&
-          proposta.row >= 0 &&
-          proposta.column <= LIMITE_COORDENADA &&
-          proposta.row <= LIMITE_COORDENADA &&
+          celulaValida(proposta.column, proposta.row) &&
           !ocupadas.has(chaveCelula(proposta.column, proposta.row)),
       );
       if (!valido) return;
@@ -606,15 +608,6 @@ export function EditorMapaPessoal({
   }, [chao, elementos]);
 
   const tamanhoCelula = CELULA_BASE * zoom;
-  const margem = 6;
-  const larguraMundo = Math.max(
-    (extensao.maxCol - extensao.minCol + 1 + margem * 2) * CELULA_BASE,
-    600,
-  );
-  const alturaMundo = Math.max(
-    (extensao.maxRow - extensao.minRow + 1 + margem * 2) * CELULA_BASE,
-    400,
-  );
 
   const celulaDoMouse = useCallback(
     (clienteX: number, clienteY: number) => {
@@ -718,9 +711,9 @@ export function EditorMapaPessoal({
 
   const preencherRetangulo = useCallback(
     (area: RetanguloChao) => {
-      const minCol = Math.max(0, Math.min(area.inicio.coluna, area.fim.coluna));
+      const minCol = Math.max(-LIMITE_COORDENADA, Math.min(area.inicio.coluna, area.fim.coluna));
       const maxCol = Math.min(LIMITE_COORDENADA, Math.max(area.inicio.coluna, area.fim.coluna));
-      const minLinha = Math.max(0, Math.min(area.inicio.linha, area.fim.linha));
+      const minLinha = Math.max(-LIMITE_COORDENADA, Math.min(area.inicio.linha, area.fim.linha));
       const maxLinha = Math.min(LIMITE_COORDENADA, Math.max(area.inicio.linha, area.fim.linha));
       if (minCol > maxCol || minLinha > maxLinha) return;
 
@@ -862,14 +855,14 @@ export function EditorMapaPessoal({
 
     if (!substituirGerado && !vazio) {
       const candidatos = [
-        { coluna: extensao.maxCol + 4, linha: Math.max(0, extensao.minRow) },
-        { coluna: Math.max(0, extensao.minCol), linha: extensao.maxRow + 4 },
-        { coluna: extensao.minCol - 4 - dimensoes.largura, linha: Math.max(0, extensao.minRow) },
+        { coluna: extensao.maxCol + 4, linha: extensao.minRow },
+        { coluna: extensao.minCol, linha: extensao.maxRow + 4 },
+        { coluna: extensao.minCol - 4 - dimensoes.largura, linha: extensao.minRow },
       ];
       const encontrado = candidatos.find(
         (candidato) =>
-          candidato.coluna >= 0 &&
-          candidato.linha >= 0 &&
+          candidato.coluna >= -LIMITE_COORDENADA &&
+          candidato.linha >= -LIMITE_COORDENADA &&
           candidato.coluna + dimensoes.largura - 1 <= LIMITE_COORDENADA &&
           candidato.linha + dimensoes.altura - 1 <= LIMITE_COORDENADA,
       );
@@ -1233,10 +1226,7 @@ export function EditorMapaPessoal({
       );
       const valido = propostas.every(
         (proposta) =>
-          proposta.column >= 0 &&
-          proposta.row >= 0 &&
-          proposta.column <= LIMITE_COORDENADA &&
-          proposta.row <= LIMITE_COORDENADA &&
+          celulaValida(proposta.column, proposta.row) &&
           !ocupadas.has(chaveCelula(proposta.column, proposta.row)),
       );
       if (!valido) return;
@@ -1737,6 +1727,17 @@ export function EditorMapaPessoal({
             width: '100%',
             height: '100%',
             cursor: modo === 'selecao' ? 'default' : 'crosshair',
+            // Grade desenhada no próprio quadro (viewport) e alinhada ao pan/zoom:
+            // assim o quadriculado cobre a tela inteira em qualquer direção,
+            // inclusive coordenadas negativas, sem depender dos limites do mapa.
+            backgroundImage: mostrarGrade
+              ? `
+              repeating-linear-gradient(to right, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${tamanhoCelula}px),
+              repeating-linear-gradient(to bottom, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${tamanhoCelula}px)
+            `
+              : 'none',
+            backgroundSize: `${tamanhoCelula}px ${tamanhoCelula}px`,
+            backgroundPosition: `${panX}px ${panY}px`,
           }}
           onMouseDown={onMouseDown}
           onMouseMove={onMouseMove}
@@ -1748,17 +1749,13 @@ export function EditorMapaPessoal({
             position: 'absolute',
             top: 0,
             left: 0,
-            width: larguraMundo,
-            height: alturaMundo,
+            // O div do mundo é só a origem (0,0) do sistema de coordenadas;
+            // não tem tamanho próprio para o quadro continuar infinito.
+            width: 0,
+            height: 0,
             transform: `translate(${panX}px, ${panY}px) scale(${zoom})`,
             transformOrigin: '0 0',
-            backgroundImage: mostrarGrade
-              ? `
-              repeating-linear-gradient(to right, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${CELULA_BASE}px),
-              repeating-linear-gradient(to bottom, var(--dnd-borda) 0, var(--dnd-borda) 1px, transparent 1px, transparent ${CELULA_BASE}px)
-            `
-              : 'none',
-            backgroundSize: `${CELULA_BASE}px ${CELULA_BASE}px`,
+            overflow: 'visible',
           }}
         >
           {Object.entries(chao).map(([chave, valor]) => {

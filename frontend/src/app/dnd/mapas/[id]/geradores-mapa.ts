@@ -69,8 +69,11 @@ export function dimensoesGeracao(tamanho: TamanhoGeracao): DimensoesGeracao {
   return DIMENSOES[tamanho];
 }
 
-/** Maior coluna/linha aceita pela API (o contrato atual limita a 0..99). */
-export const LIMITE_COORDENADA = 99;
+/**
+ * Faixa prática do quadro infinito: coordenadas inteiras de -1.000.000 a
+ * 1.000.000 (inclusive negativas). O backend valida a mesma faixa.
+ */
+export const LIMITE_COORDENADA = 1_000_000;
 
 const CORES = {
   grama: '#3f7d3a|grama',
