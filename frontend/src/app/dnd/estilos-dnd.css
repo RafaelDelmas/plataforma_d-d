@@ -836,6 +836,36 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .filtro-poderes-vazio { margin: .2rem 0 0; }
 .poder-ficha[hidden] { display: none; }
+.lista-poderes-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem .7rem;
+}
+.botao-agrupar-poderes {
+  min-height: 2.2rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .04);
+  color: var(--dnd-ouro-claro);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.botao-agrupar-poderes:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro); }
+.botao-agrupar-poderes[aria-pressed='true'] {
+  border-color: rgb(232 185 85 / .55);
+  background: rgb(232 185 85 / .14);
+  color: var(--dnd-ouro);
+}
+.grupos-poderes-nivel { display: grid; gap: .7rem; }
+.grupo-nivel-poderes[hidden] { display: none; }
+.grupo-nivel-poderes .sanfona-cabecalho { min-height: 2.9rem; }
+.grupo-poderes-controle { justify-content: flex-end; }
 
 .grade-talentos { display: grid; gap: .8rem; }
 @media (min-width: 44rem) {
@@ -4202,9 +4232,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .botao-ver-mais { display: none !important; }
   .filtro-poderes,
   .filtro-poderes-vazio,
-  .resumo-filtrado { display: none !important; }
+  .resumo-filtrado,
+  .botao-agrupar-poderes { display: none !important; }
   .resumo-impressao { display: inline !important; }
   .poder-ficha[hidden] { display: grid !important; }
+  .grupo-nivel-poderes[hidden] { display: block !important; }
 
   .painel-dnd.resumo-combate { background: #fff !important; }
   .resumo-combate-pericias li strong { color: #111; }
@@ -5356,6 +5388,45 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   .inventario-adicionar-rapido .campo-estreito { flex: 1 1 8rem; }
   .inventario-adicionar-rapido .botao-dnd { flex: 1 1 100%; }
   .inventario-catalogo-rapido .botao-dnd-secundario { flex: 1 1 100%; }
+}
+
+/* ---------- Magias e poderes da ficha no celular ---------- */
+@media (max-width: 68rem) {
+  .filtro-poderes { padding: .65rem; gap: .6rem; }
+  .filtro-poderes .campo-filtro,
+  .filtro-poderes .campo-filtro-nivel { flex: 1 1 100%; }
+  .filtro-poderes input,
+  .filtro-poderes select {
+    min-height: 2.75rem;
+    padding: .55rem .65rem;
+    font-size: 16px;
+  }
+  .filtro-poderes .filtro-limpar {
+    margin-left: 0;
+    min-height: 2.5rem;
+    padding: .4rem .35rem;
+    font-size: .85rem;
+  }
+  .lista-poderes-topo { align-items: stretch; }
+  .lista-poderes-acoes { width: 100%; justify-content: stretch; }
+  .lista-poderes-acoes .botao-agrupar-poderes {
+    flex: 1 1 100%;
+    min-height: 2.75rem;
+    font-size: .84rem;
+  }
+  .lista-poderes-acoes .botao-ver-mais {
+    min-height: 2.4rem;
+    padding: .35rem .5rem;
+    font-size: .84rem;
+  }
+  .grupos-poderes-controle { justify-content: space-between; }
+  .grupos-poderes-controle .sanfonas-alternar {
+    min-height: 2.5rem;
+    padding: .45rem .5rem;
+    font-size: .84rem;
+  }
+  .grupos-poderes-nivel .sanfona-cabecalho { min-height: 3.1rem; padding: .85rem .8rem; }
+  .grupos-poderes-nivel .sanfona-conteudo { padding: 0 .65rem .8rem; }
 }
 
 /* ---------- Modo de batalha do mestre (contador rápido de PV) ---------- */
