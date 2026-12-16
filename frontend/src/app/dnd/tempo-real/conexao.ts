@@ -75,6 +75,26 @@ export type EventoInventario = {
   por: string;
 };
 
+export type CategoriaEdicaoFicha =
+  | 'vida'
+  | 'inventario'
+  | 'moedas'
+  | 'poder'
+  | 'anotacoes'
+  | 'ficha';
+
+export type EventoFichaEditada = {
+  sessaoId: string;
+  usuarioId: string;
+  nome: string;
+  categoria: CategoriaEdicaoFicha;
+  titulo: string;
+  alteracoes: string[];
+  pendente: boolean;
+  criadoEm: string;
+  por: string;
+};
+
 export type EstadoConexaoTempoReal = 'conectando' | 'conectado' | 'desconectado' | 'erro';
 
 export type StatusTempoReal = {

@@ -5,6 +5,15 @@ import { ServicoBanco } from '../banco/banco.module.js';
 import { condicoes, convites, fichas, pericias, sessoesJogo, usuarios, type ItemInventario } from '../banco/esquema.js';
 import { ServicoTempoReal } from '../tempo-real/tempo-real.service.js';
 import { chaveDePericia, chavesPericias, normalizarConteudo } from './fichas.conteudo.js';
+import {
+  descreverMudancaAnotacoes,
+  descreverMudancaFicha,
+  descreverMudancaInventario,
+  descreverMudancaMoedas,
+  descreverMudancaPoder,
+  descreverMudancaVida,
+  type CategoriaEdicaoFicha,
+} from './fichas.notificacoes.js';
 import type { ConteudoFichaDto, CriarPericiaDto, ItemInventarioDto } from './fichas.dto.js';
 
 const camposPublicosUsuario = { id: usuarios.id, name: usuarios.nome, email: usuarios.email, role: usuarios.perfil };
@@ -72,7 +81,12 @@ export class ServicoFichas {
   async salvarPropria(usuarioId: string, conteudo: ConteudoFichaDto, admin = false) {
     const linha = await this.buscar(usuarioId);
     const agora = new Date();
-    const normalizado = normalizarConteudo(conteudo, await this.chavesPericiasCustom());
+    const chaves = await this.chavesPericiasCustom();
+    const normalizado = normalizarConteudo(conteudo, chaves);
+    const anterior = linha ? normalizarConteudo(linha.conteudo, chaves) : null;
+    const alteracoes = anterior
+      ? descreverMudancaFicha(anterior, normalizado)
+      : ['Criou a ficha do personagem'];
     const primeiroSalvamento = !linha?.primeiroSalvoEm;
 
     if (primeiroSalvamento) {
@@ -96,6 +110,13 @@ export class ServicoFichas {
             atualizadoEm: agora,
           },
         });
+      await this.notificarMestreDaFicha(
+        usuarioId,
+        usuarioId,
+        'ficha',
+        'Ficha editada',
+        alteracoes,
+      );
       return {
         content: normalizado,
         updatedAt: agora,
@@ -117,6 +138,13 @@ export class ServicoFichas {
           atualizadoEm: agora,
         })
         .where(eq(fichas.usuarioId, usuarioId));
+      await this.notificarMestreDaFicha(
+        usuarioId,
+        usuarioId,
+        'ficha',
+        'Ficha editada',
+        alteracoes,
+      );
       return {
         content: normalizado,
         updatedAt: agora,
@@ -137,6 +165,14 @@ export class ServicoFichas {
       .update(fichas)
       .set({ conteudoPendente: normalizado, pendenteEm: agora })
       .where(eq(fichas.usuarioId, usuarioId));
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      usuarioId,
+      'ficha',
+      'Ficha editada',
+      alteracoes,
+      true,
+    );
     return {
       pendingAt: agora,
       firstSave: false,
@@ -147,11 +183,20 @@ export class ServicoFichas {
 
   async salvarAnotacoes(usuarioId: string, notas: string) {
     const linha = await this.buscar(usuarioId);
+    const notasAnteriores = linha?.conteudo?.notes ?? '';
     const conteudo = normalizarConteudo(
       { ...(linha?.conteudo ?? {}), notes: notas },
       await this.chavesPericiasCustom(),
     );
-    return this.gravar(usuarioId, conteudo, false);
+    const resultado = await this.gravar(usuarioId, conteudo, false);
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      usuarioId,
+      'anotacoes',
+      'Anotações',
+      descreverMudancaAnotacoes(notasAnteriores, conteudo.notes),
+    );
+    return resultado;
   }
 
   /** Vida do jogador: grava direto no conteúdo (é estado de combate) e publica ao vivo. */
@@ -177,6 +222,7 @@ export class ServicoFichas {
   async salvarMoedasPropria(usuarioId: string, moedas: { gold: number; silver: number }) {
     await this.exigirEdicao(usuarioId);
     const linha = await this.buscar(usuarioId);
+    const moedasAnteriores = linha?.conteudo?.coins ?? { gold: 0, silver: 0 };
     const base = linha?.conteudo ?? normalizarConteudo({});
     const conteudo = normalizarConteudo(
       { ...base, coins: moedas },
@@ -192,6 +238,13 @@ export class ServicoFichas {
     } else {
       await this.servicoBanco.banco.insert(fichas).values({ usuarioId, conteudo });
     }
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      usuarioId,
+      'moedas',
+      'Moedas',
+      descreverMudancaMoedas(moedasAnteriores, conteudo.coins),
+    );
     return { coins: conteudo.coins, updatedAt: agora };
   }
 
@@ -225,6 +278,13 @@ export class ServicoFichas {
       .update(fichas)
       .set({ conteudo: novoConteudo, atualizadoEm: agora })
       .where(eq(fichas.usuarioId, usuarioId));
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      usuarioId,
+      'poder',
+      'Magias e poderes',
+      descreverMudancaPoder(atualizado.name, poder.usesLeft, usesLeft, poder.usesMax, delta),
+    );
     return { index: indice, power: atualizado, updatedAt: agora };
   }
 
@@ -374,7 +434,8 @@ export class ServicoFichas {
 
     const maximo = Math.max(linha.conteudo.hitPoints.maximum, 0);
     const atual = Math.min(Math.max(valor, 0), maximo || 999);
-    const hitPoints = { ...linha.conteudo.hitPoints, current: atual };
+    const hitPointsAnteriores = linha.conteudo.hitPoints;
+    const hitPoints = { ...hitPointsAnteriores, current: atual };
     const novoConteudo = { ...linha.conteudo, hitPoints };
     const agora = new Date();
 
@@ -385,6 +446,13 @@ export class ServicoFichas {
 
     const conta = await this.buscarConta(usuarioId);
     await this.publicarVida(usuarioId, conta.name, solicitanteId, hitPoints);
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      solicitanteId,
+      'vida',
+      'Pontos de vida',
+      descreverMudancaVida(hitPointsAnteriores, hitPoints),
+    );
     return { hitPoints, updatedAt: agora };
   }
 
@@ -444,6 +512,7 @@ export class ServicoFichas {
     solicitanteId: string,
   ) {
     const linha = await this.buscar(usuarioId);
+    const inventarioAnterior = linha?.conteudo?.inventory ?? [];
     const base = linha?.conteudo ?? normalizarConteudo({});
     const conteudo = normalizarConteudo(
       { ...base, inventory: inventario },
@@ -463,7 +532,76 @@ export class ServicoFichas {
 
     const conta = await this.buscarConta(usuarioId);
     await this.publicarInventario(usuarioId, conta.name, solicitanteId, conteudo.inventory);
+    await this.notificarMestreDaFicha(
+      usuarioId,
+      solicitanteId,
+      'inventario',
+      'Inventário',
+      descreverMudancaInventario(inventarioAnterior, conteudo.inventory),
+    );
     return { inventory: conteudo.inventory, updatedAt: agora };
+  }
+
+  /**
+   * Avisa o mestre da sessão ativa quando o próprio jogador altera a ficha.
+   * Edições feitas pelo mestre/admin não geram notificação para o próprio mestre.
+   */
+  private async notificarMestreDaFicha(
+    usuarioId: string,
+    solicitanteId: string,
+    categoria: CategoriaEdicaoFicha,
+    titulo: string,
+    alteracoes: string[],
+    pendente = false,
+  ) {
+    if (!this.tempoReal) return;
+    if (solicitanteId !== usuarioId) return;
+    if (alteracoes.length === 0) return;
+
+    const { banco } = this.servicoBanco;
+    const ativas = await banco
+      .select({ sessaoId: sessoesJogo.id, donoId: sessoesJogo.donoId })
+      .from(sessoesJogo)
+      .leftJoin(convites, and(
+        eq(convites.sessaoId, sessoesJogo.id),
+        eq(convites.usuarioId, usuarioId),
+        eq(convites.status, 'accepted'),
+      ))
+      .where(and(
+        eq(sessoesJogo.status, 'active'),
+        or(eq(sessoesJogo.donoId, usuarioId), isNotNull(convites.id)),
+      ));
+
+    const sessoesDoMestre = ativas.filter((sessao) => sessao.donoId !== usuarioId);
+    if (sessoesDoMestre.length === 0) return;
+
+    const conta = await this.buscarConta(usuarioId);
+    let listaAlteracoes = alteracoes.slice(0, 12);
+    if (alteracoes.length > 12) {
+      listaAlteracoes = [
+        ...listaAlteracoes,
+        `… e mais ${alteracoes.length - 12} ${alteracoes.length - 12 === 1 ? 'alteração' : 'alterações'}`,
+      ];
+    }
+    const criadoEm = new Date().toISOString();
+
+    await Promise.all(
+      sessoesDoMestre.map((sessao) => this.tempoReal!.publicarParaUsuario(
+        sessao.donoId,
+        'mesa:ficha-editada',
+        {
+          sessaoId: sessao.sessaoId,
+          usuarioId,
+          nome: conta.name,
+          categoria,
+          titulo,
+          alteracoes: listaAlteracoes,
+          pendente,
+          criadoEm,
+          por: solicitanteId,
+        },
+      )),
+    );
   }
 
   private async publicarInventario(

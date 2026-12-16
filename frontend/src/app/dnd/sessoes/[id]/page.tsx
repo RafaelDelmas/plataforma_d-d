@@ -10,6 +10,7 @@ import { FormularioExcluirSessao } from '../../formulario-excluir-sessao';
 import { GaleriaSessao } from '../../galeria-sessao';
 import { MapaCombate as MapaDoCombate } from '../../mapa-combate';
 import { NotasMesa } from '../../notas-mesa';
+import { NotificacoesFichaSessao } from '../../notificacoes-ficha-sessao';
 import { PainelBatalha } from '../../painel-batalha';
 import { PainelCronometro } from '../../painel-cronometro';
 import { PainelDescanso } from '../../painel-descanso';
@@ -473,6 +474,9 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
   return (
     <main className={`pagina-dnd ${sessao.isOwner ? 'pagina-sessao-mestre' : 'pagina-sessao-jogador'}`}>
       <AtualizacaoPeriodica ativo={sessao.status !== 'finished'} intervalo={4000} />
+      {sessao.isOwner && sessao.status === 'active' && (
+        <NotificacoesFichaSessao sessaoId={sessao.id} />
+      )}
       <header className={`cabecalho-ficha cabecalho-sessao ${sessao.status}`}>
         <div className="identidade-ficha">
           <p className="rotulo-dnd">Sessão</p>
