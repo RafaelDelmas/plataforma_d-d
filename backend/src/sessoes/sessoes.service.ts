@@ -278,7 +278,7 @@ export class ServicoSessoes {
       .innerJoin(usuarios, eq(usuarios.id, rolagens.usuarioId))
       .where(eq(rolagens.sessaoId, sessaoId))
       .orderBy(desc(rolagens.criadoEm), desc(rolagens.id))
-      .limit(20);
+      .limit(8);
 
     const messagesDesc = await this.servicoBanco.banco
       .select(colunasMensagem)

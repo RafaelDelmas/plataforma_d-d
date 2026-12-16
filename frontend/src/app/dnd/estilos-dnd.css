@@ -1435,6 +1435,13 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   font-size: .9rem;
 }
 .lista-rolagens li small { color: var(--dnd-texto-suave); font-size: .78rem; }
+.hora-rolagem {
+  color: var(--dnd-texto-suave);
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .lista-rolagens li.critico {
   border-color: rgb(86 200 130 / .6);
   background: rgb(86 200 130 / .12);

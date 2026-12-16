@@ -8,6 +8,19 @@ import { useSocketMesa, type EventoRolagem } from './tempo-real/conexao';
 const estadoInicial: EstadoMesa = { situacao: 'inicial', mensagem: '' };
 
 const dados = [20, 100, 12, 10, 8, 6, 4];
+const LIMITE_HISTORICO = 8;
+
+function formatarHora(iso: string) {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return '';
+  return data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function descreverDataHora(iso: string) {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return '';
+  return data.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+}
 
 function rotuloModificador(modifier: number) {
   if (modifier === 0) return '';
@@ -33,11 +46,12 @@ type Props = {
 
 export function PainelRolagens({ sessaoId, rolagens }: Props) {
   const socket = useSocketMesa();
-  const [lista, setLista] = useState(rolagens);
+  const [lista, setLista] = useState(() => rolagens.slice(0, LIMITE_HISTORICO));
 
   const [estado, enviar, pendente] = useActionState(rolar, estadoInicial);
 
-  useEffect(() => setLista(rolagens), [rolagens]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o estado vindo do servidor
+  useEffect(() => setLista(rolagens.slice(0, LIMITE_HISTORICO)), [rolagens]);
 
   useEffect(() => {
     if (!socket) return;
@@ -46,7 +60,7 @@ export function PainelRolagens({ sessaoId, rolagens }: Props) {
       setLista((atual) => (
         atual.some((rolagem) => rolagem.id === evento.roll.id)
           ? atual
-          : [evento.roll, ...atual].slice(0, 20)
+          : [evento.roll, ...atual].slice(0, LIMITE_HISTORICO)
       ));
     };
     socket.on('mesa:rolagem', aoRolagem);
@@ -74,6 +88,15 @@ export function PainelRolagens({ sessaoId, rolagens }: Props) {
           </span>
           <strong className="destaque-rolagem-total">{lista[0].total}</strong>
           <small>dado: {lista[0].result}</small>
+          {formatarHora(lista[0].createdAt) && (
+            <time
+              className="hora-rolagem destaque-rolagem-hora"
+              dateTime={lista[0].createdAt}
+              title={`Rolado em ${descreverDataHora(lista[0].createdAt)}`}
+            >
+              {formatarHora(lista[0].createdAt)}
+            </time>
+          )}
         </div>
       )}
 
@@ -113,7 +136,7 @@ export function PainelRolagens({ sessaoId, rolagens }: Props) {
         <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
       )}
 
-      <ul className="lista-rolagens">
+      <ul className="lista-rolagens" aria-label="Últimas 8 rolagens da sessão">
         {lista.length === 0 && (
           <li className="texto-dnd sem-condicao">Nenhuma rolagem ainda.</li>
         )}
@@ -135,6 +158,15 @@ export function PainelRolagens({ sessaoId, rolagens }: Props) {
             </span>
             <span className="valor-rolagem">{rolagem.total}</span>
             <small>dado: {rolagem.result}</small>
+            {formatarHora(rolagem.createdAt) && (
+              <time
+                className="hora-rolagem"
+                dateTime={rolagem.createdAt}
+                title={`Rolado em ${descreverDataHora(rolagem.createdAt)}`}
+              >
+                {formatarHora(rolagem.createdAt)}
+              </time>
+            )}
           </li>
         ))}
       </ul>
