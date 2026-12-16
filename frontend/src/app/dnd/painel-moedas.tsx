@@ -43,45 +43,57 @@ export function PainelMoedas({ moedas, podeEditar = false }: { moedas: Moedas; p
   }
 
   return (
-    <form action={enviar} className="moedas-edicao">
-      <label className="moeda-campo moeda-ouro">
-        <span className="moeda-simbolo" aria-hidden="true">🪙</span>
-        <span className="moeda-rotulo">Peças de ouro (PO)</span>
-        <input
-          name="gold"
-          type="number"
-          min={0}
-          max={99999999}
-          step={1}
-          inputMode="numeric"
-          value={ouro}
-          onChange={(evento) => setOuro(evento.target.value)}
-          disabled={pendente}
-          aria-label="Peças de ouro"
-        />
-      </label>
-      <label className="moeda-campo moeda-prata">
-        <span className="moeda-simbolo" aria-hidden="true">🥈</span>
-        <span className="moeda-rotulo">Peças de prata (PP)</span>
-        <input
-          name="silver"
-          type="number"
-          min={0}
-          max={99999999}
-          step={1}
-          inputMode="numeric"
-          value={prata}
-          onChange={(evento) => setPrata(evento.target.value)}
-          disabled={pendente}
-          aria-label="Peças de prata"
-        />
-      </label>
-      <button type="submit" className="botao-dnd moedas-salvar" disabled={pendente}>
-        {pendente ? 'Salvando…' : 'Salvar moedas'}
-      </button>
-      {estado.mensagem && (
-        <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
-      )}
-    </form>
+    <>
+      <form action={enviar} className="moedas-edicao">
+        <label className="moeda-campo moeda-ouro">
+          <span className="moeda-simbolo" aria-hidden="true">🪙</span>
+          <span className="moeda-rotulo">Peças de ouro (PO)</span>
+          <input
+            name="gold"
+            type="number"
+            min={0}
+            max={99999999}
+            step={1}
+            inputMode="numeric"
+            value={ouro}
+            onChange={(evento) => setOuro(evento.target.value)}
+            disabled={pendente}
+            aria-label="Peças de ouro"
+          />
+        </label>
+        <label className="moeda-campo moeda-prata">
+          <span className="moeda-simbolo" aria-hidden="true">🥈</span>
+          <span className="moeda-rotulo">Peças de prata (PP)</span>
+          <input
+            name="silver"
+            type="number"
+            min={0}
+            max={99999999}
+            step={1}
+            inputMode="numeric"
+            value={prata}
+            onChange={(evento) => setPrata(evento.target.value)}
+            disabled={pendente}
+            aria-label="Peças de prata"
+          />
+        </label>
+        <button type="submit" className="botao-dnd moedas-salvar" disabled={pendente}>
+          {pendente ? 'Salvando…' : 'Salvar moedas'}
+        </button>
+        {estado.mensagem && (
+          <p className={`aviso ${estado.situacao}`} aria-live="polite">{estado.mensagem}</p>
+        )}
+      </form>
+      <dl className="moedas-visualizacao moedas-impressao">
+        <div className="moeda-cartao moeda-ouro">
+          <dt><span aria-hidden="true">🪙</span> Peças de ouro</dt>
+          <dd>{formatarQuantidade(moedas.gold)} <small>PO</small></dd>
+        </div>
+        <div className="moeda-cartao moeda-prata">
+          <dt><span aria-hidden="true">🥈</span> Peças de prata</dt>
+          <dd>{formatarQuantidade(moedas.silver)} <small>PP</small></dd>
+        </div>
+      </dl>
+    </>
   );
 }

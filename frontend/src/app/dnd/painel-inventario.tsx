@@ -178,6 +178,42 @@ export function PainelInventario({
     ? 'Armas, armaduras e escudos. Marque como “Equipado” o que está em uso; o restante fica na reserva. Durante a sessão, você e o mestre podem editar sem aprovação.'
     : 'Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, você e o mestre podem adicionar ou remover itens sem aprovação.';
 
+  function renderizarGrupos(classeExtra?: string) {
+    return (
+      <div className={`inventario-grupos${classeExtra ? ` ${classeExtra}` : ''}`}>
+        {grupos.map((grupo) => (
+          <div key={grupo.categoria} className="inventario-grupo">
+            <h3>{iconeCategoriaItem(grupo.categoria)} {grupo.nome}</h3>
+            <ul>
+              {grupo.itens.map((item) => (
+                <li key={item.id}>
+                  <span className="inventario-icone" aria-hidden="true">{item.icon || iconeCategoriaItem(item.category)}</span>
+                  <div>
+                    <strong>
+                      {item.name}
+                      {item.quantity > 1 && <span className="inventario-qtd"> ×{item.quantity}</span>}
+                      {ehEquipamento && item.equipped && <span className="selo-equipado">equipado</span>}
+                    </strong>
+                    {(item.damage || item.defense > 0 || item.value) && (
+                      <small>
+                        {[
+                          item.category === 'arma' ? item.damage : '',
+                          item.defense > 0 ? `+${item.defense} CA` : '',
+                          item.value,
+                        ].filter(Boolean).join(' · ')}
+                      </small>
+                    )}
+                    {item.description && <p className="texto-dnd texto-quebrado">{item.description}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <section className="painel-dnd inventario-ficha" aria-labelledby={idTitulo}>
       <div className="cabecalho-secao-dnd">
@@ -242,6 +278,7 @@ export function PainelInventario({
           </span>
         </div>
       ) : podeEditar ? (
+        <>
         <div className="inventario-edicao">
           {lista.map((item, indice) => {
             const aberto = itemExpandido === item.id;
@@ -407,38 +444,11 @@ export function PainelInventario({
             );
           })}
         </div>
+        {/* Versão limpa usada apenas na impressão/PDF, mesmo durante a sessão ao vivo. */}
+        {renderizarGrupos('inventario-impressao')}
+        </>
       ) : (
-        <div className="inventario-grupos">
-          {grupos.map((grupo) => (
-            <div key={grupo.categoria} className="inventario-grupo">
-              <h3>{iconeCategoriaItem(grupo.categoria)} {grupo.nome}</h3>
-              <ul>
-                {grupo.itens.map((item) => (
-                  <li key={item.id}>
-                    <span className="inventario-icone" aria-hidden="true">{item.icon || iconeCategoriaItem(item.category)}</span>
-                    <div>
-                      <strong>
-                        {item.name}
-                        {item.quantity > 1 && <span className="inventario-qtd"> ×{item.quantity}</span>}
-                        {ehEquipamento && item.equipped && <span className="selo-equipado">equipado</span>}
-                      </strong>
-                      {(item.damage || item.defense > 0 || item.value) && (
-                        <small>
-                          {[
-                            item.category === 'arma' ? item.damage : '',
-                            item.defense > 0 ? `+${item.defense} CA` : '',
-                            item.value,
-                          ].filter(Boolean).join(' · ')}
-                        </small>
-                      )}
-                      {item.description && <p className="texto-dnd texto-quebrado">{item.description}</p>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        renderizarGrupos()
       )}
 
       {podeEditar && (

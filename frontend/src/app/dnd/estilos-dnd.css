@@ -4132,123 +4132,11 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .resumo-combate-pericias li strong { color: var(--dnd-ouro-claro); }
 .resumo-combate-pericias p { margin: 0; }
-.anotacoes-impressao { display: none; }
+.anotacoes-impressao,
+.inventario-grupos.inventario-impressao,
+.moedas-visualizacao.moedas-impressao { display: none; }
 
-@media print {
-  html:has(.area-dnd),
-  body:has(.area-dnd) { background: #fff !important; }
 
-  .area-dnd {
-    --dnd-texto: #111;
-    --dnd-texto-suave: #3a3a3a;
-    --dnd-borda: #c7c7c7;
-    --dnd-borda-forte: #9a9a9a;
-    --dnd-ouro: #745200;
-    --dnd-ouro-claro: #745200;
-    display: block;
-    min-height: 0;
-    padding-bottom: 0;
-    background: #fff !important;
-    color: #111;
-    color-scheme: light;
-  }
-
-  .navbar-dnd,
-  .rodape-dnd,
-  .trilho-mestre,
-  .mobile-bottom-nav,
-  .mobile-sheet,
-  .mobile-sheet-fundo,
-  .dado-rapido,
-  .atalhos-sessao-mobile,
-  .sanfonas-controle,
-  .destaque-notas,
-  .painel-vida,
-  .formulario-notas,
-  .acoes-cabecalho-ficha,
-  .botao-dnd,
-  .botao-dnd-secundario,
-  .estado-vazio { display: none !important; }
-
-  .sanfona-conteudo[hidden] { display: block !important; }
-  .sanfona-conteudo-edicao[hidden] { display: grid !important; }
-  .sanfona-seta { display: none !important; }
-  .sanfona-cabecalho { padding: 0 0 .25rem; background: none !important; }
-  .sanfona-rotulo small { display: none !important; }
-
-  .corpo-dnd { display: block; }
-  .conteudo-dnd { min-width: 0; }
-  .pagina-dnd { width: auto; max-width: none; margin: 0; padding: 0; }
-  .pagina-dnd > header { margin-bottom: .9rem; }
-  .pagina-dnd h1 {
-    color: #111;
-    background: none;
-    -webkit-text-fill-color: #111;
-    font-size: 2rem;
-  }
-
-  .cabecalho-ficha {
-    padding: .8rem;
-    border-color: var(--dnd-borda);
-    background: #fff;
-  }
-  .retrato-ficha { width: 52px; height: 52px; border-radius: 12px; border-color: var(--dnd-borda-forte); }
-  .retrato-ficha svg { width: 28px; height: 28px; }
-  .selo-nivel { width: 52px; height: 52px; border-color: var(--dnd-ouro); box-shadow: none; }
-  .selo-nivel strong { font-size: 1.25rem; }
-  .chip-ficha { background: #fff; }
-
-  .painel-dnd {
-    padding: .7rem .85rem;
-    margin-bottom: .7rem;
-    border-color: var(--dnd-borda);
-    background: #fff !important;
-    box-shadow: none;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .painel-dnd h2 { font-size: .98rem; margin-bottom: .6rem; }
-
-  .atributo,
-  .resumo-combate-recursos div,
-  .resumo-combate-defesas li,
-  .resumo-combate-pericias li,
-  .trilho-barra,
-  .poder-ficha,
-  .poder-limite,
-  .resumo-cartao,
-  .grupo-talentos,
-  .equipamento-grupo,
-  .equipamento-cartao,
-  .sanfona-ficha,
-  .sanfona-cabecalho,
-  .notas-mesa { background: #fff !important; }
-
-  .poder-descricao.resumida {
-    display: block;
-    -webkit-line-clamp: unset;
-    overflow: visible;
-  }
-  .botao-ver-mais { display: none !important; }
-  .filtro-poderes,
-  .filtro-poderes-vazio,
-  .resumo-filtrado,
-  .botao-agrupar-poderes { display: none !important; }
-  .resumo-impressao { display: inline !important; }
-  .poder-ficha[hidden] { display: grid !important; }
-  .grupo-nivel-poderes[hidden] { display: block !important; }
-
-  .painel-dnd.resumo-combate { background: #fff !important; }
-  .resumo-combate-pericias li strong { color: #111; }
-  .preenchimento-barra { background: #555; }
-
-  .ficha-grade { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
-  .largo-ficha { grid-column: 1 / -1; }
-  .anotacoes-impressao { display: block; }
-  a { color: #111; text-decoration: none; }
-
-  @page { margin: 12mm; }
-}
 
 /* ---------- Cronômetro da sessão ---------- */
 .cronometro-sessao {
@@ -5580,4 +5468,439 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   }
   .combatente-acoes button,
   .combatente-personalizado button { min-height: 2.5rem; }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 11mm 10mm 12mm;
+  }
+
+  html:has(.area-dnd),
+  body:has(.area-dnd) { background: #fff !important; }
+
+  .area-dnd {
+    --dnd-texto: #151515;
+    --dnd-texto-suave: #444;
+    --dnd-borda: #c9c9c9;
+    --dnd-borda-forte: #8d8d8d;
+    --dnd-ouro: #6b4d00;
+    --dnd-ouro-claro: #6b4d00;
+    display: block;
+    min-height: 0;
+    padding-bottom: 0;
+    background: #fff !important;
+    color: #151515;
+    color-scheme: light;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ---------- Elementos de interface não saem no PDF ---------- */
+  .navbar-dnd,
+  .rodape-dnd,
+  .trilho-mestre,
+  .mobile-bottom-nav,
+  .mobile-sheet,
+  .mobile-sheet-fundo,
+  .dado-rapido,
+  .atalhos-sessao-mobile,
+  .sanfonas-controle,
+  .destaque-notas,
+  .painel-vida,
+  .formulario-notas,
+  .formulario-anotacoes,
+  .acoes-cabecalho-ficha,
+  .botao-dnd,
+  .botao-dnd-secundario,
+  .estado-vazio,
+  .pagina-dnd > .aviso,
+  .resumo-ficha,
+  .dica-ao-vivo,
+  .inventario-rapido,
+  .inventario-edicao,
+  .inventario-resumo,
+  .inventario-salvar-fixo,
+  .inventario-ajuda,
+  .formulario-inventario,
+  .item-editar-toggle,
+  .item-equipado,
+  .moedas-edicao,
+  .chip-status,
+  .chip-ao-vivo,
+  .sanfona-icone,
+  .filtro-poderes,
+  .filtro-poderes-vazio,
+  .resumo-filtrado,
+  .botao-agrupar-poderes,
+  .botao-ver-mais,
+  .equipamento-ficha > .texto-dnd,
+  .inventario-ficha > .texto-dnd,
+  .moedas-ficha > .texto-dnd { display: none !important; }
+
+  .resumo-impressao { display: inline !important; }
+  .anotacoes-impressao { display: block !important; }
+  .inventario-grupos.inventario-impressao { display: grid !important; }
+  .moedas-visualizacao.moedas-impressao { display: grid !important; }
+
+  /* Sanfonas abertas e limpas (inclusive grupos de nível e listas filtradas). */
+  .sanfona-conteudo[hidden],
+  .sanfona-conteudo-edicao[hidden] { display: block !important; }
+  .sanfona-seta { display: none !important; }
+  .sanfona-conteudo-edicao[hidden] { display: grid !important; }
+  .sanfona-rotulo small { display: none !important; }
+  .poder-ficha[hidden] { display: grid !important; }
+  .grupo-nivel-poderes[hidden] { display: block !important; }
+
+  .corpo-dnd { display: block; }
+  .conteudo-dnd { min-width: 0; }
+  .pagina-dnd { width: auto; max-width: none; margin: 0; padding: 0; }
+  .pagina-dnd > header { margin-bottom: .75rem; }
+  .pagina-dnd h1 {
+    color: #111;
+    background: none;
+    -webkit-text-fill-color: #111;
+    font-size: 1.9rem;
+    line-height: 1.15;
+  }
+  a { color: #111; text-decoration: none; }
+  .texto-dnd { color: #222; line-height: 1.5; font-size: .86rem; }
+  .texto-quebrado { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* ---------- Cabeçalho da ficha ---------- */
+  .cabecalho-ficha {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .65rem 1rem;
+    margin-bottom: .8rem;
+    padding: .85rem 1rem;
+    border: 1.1pt solid #4a4a4a;
+    border-radius: 9px;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .cabecalho-ficha .rotulo-dnd { display: none; }
+  .retrato-ficha {
+    width: 52px;
+    height: 52px;
+    border: .8pt solid #888;
+    border-radius: 10px;
+    background: #fff !important;
+    color: #6b4d00;
+  }
+  .retrato-ficha svg { width: 28px; height: 28px; }
+  .identidade-ficha { min-width: 0; }
+  .identidade-ficha h1 { margin: 0 0 .15rem; font-size: 1.85rem; }
+  .meta-ficha { margin: 0; color: #333; font-size: .84rem; }
+  .cabecalho-ficha .chips-ficha { margin-top: .35rem; gap: .3rem; }
+  .chip-ficha {
+    padding: .1rem .45rem;
+    border: .6pt solid #999;
+    border-radius: 999px;
+    background: #fff !important;
+    color: #333;
+    font-size: .68rem;
+  }
+  .selo-nivel {
+    width: 54px;
+    height: 54px;
+    border: 1.5pt solid #6b4d00;
+    background: #fff !important;
+    box-shadow: none;
+  }
+  .selo-nivel span { font-size: .52rem; color: #6b4d00; }
+  .selo-nivel strong { font-size: 1.25rem; color: #151515; }
+
+  /* ---------- Resumo de combate ---------- */
+  .painel-dnd {
+    padding: .6rem .7rem;
+    margin-bottom: .65rem;
+    border: .7pt solid #bdbdbd;
+    border-radius: 7px;
+    background: #fff !important;
+    box-shadow: none;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  .painel-dnd h2 {
+    margin: 0 0 .4rem;
+    padding-bottom: .16rem;
+    border-bottom: .5pt solid #ddd;
+    font-size: .92rem;
+    line-height: 1.25;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .painel-dnd h2::before { display: none; }
+  .painel-dnd h3 {
+    margin: 0 0 .25rem;
+    font-size: .82rem;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .painel-dnd.resumo-combate {
+    padding: .65rem .8rem !important;
+    margin-bottom: .75rem !important;
+    border: 1pt solid #6b4d00 !important;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .resumo-combate-topo { margin-bottom: .45rem; }
+  .resumo-combate-topo h2 { margin: 0; padding: 0; border: 0; }
+  .resumo-combate-nota { display: none; }
+  .resumo-combate-recursos { gap: .4rem; }
+  .resumo-combate-recursos div {
+    padding: .35rem .3rem;
+    border: .6pt solid #bbb;
+    border-radius: 6px;
+    background: #fff !important;
+  }
+  .resumo-combate-recursos dt { font-size: .56rem; color: #444; }
+  .resumo-combate-recursos dd { margin-top: .12rem; font-size: 1.15rem; color: #151515; }
+  .resumo-combate-vida { margin-top: .5rem; }
+  .rotulo-barra { margin-bottom: .2rem; font-size: .64rem; color: #444; }
+  .trilho-barra {
+    height: 7px;
+    border: .6pt solid #777;
+    background: #eee !important;
+  }
+  .preenchimento-barra { background: #555 !important; }
+  .resumo-combate-rodape { grid-template-columns: auto minmax(0, 1fr); gap: .5rem .8rem; margin-top: .5rem; }
+  .resumo-combate-defesas li {
+    min-width: 2.9rem;
+    padding: .28rem .4rem;
+    border: .6pt solid #bbb;
+    border-radius: 6px;
+    background: #fff !important;
+  }
+  .resumo-combate-defesas span { font-size: .55rem; color: #444; }
+  .resumo-combate-defesas strong { font-size: 1rem; }
+  .resumo-combate-rotulo { font-size: .58rem; color: #444; }
+  .resumo-combate-pericias ul { gap: .3rem; }
+  .resumo-combate-pericias li {
+    padding: .16rem .45rem;
+    border: .6pt solid #ccc;
+    border-radius: 999px;
+    background: #fff !important;
+    font-size: .72rem;
+  }
+  .resumo-combate-pericias li strong { color: #151515; }
+
+  /* ---------- Sanfonas principais: seções numeradas e bem separadas ---------- */
+  .sanfonas-ficha {
+    display: block;
+    margin-top: 0;
+    counter-reset: secao-ficha;
+  }
+  .sanfonas-ficha > .sanfona-ficha {
+    counter-increment: secao-ficha;
+    margin: 0 0 .85rem;
+    overflow: visible;
+    border: 0;
+    border-top: 1.1pt solid #333;
+    border-radius: 0;
+    background: #fff !important;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  .sanfonas-ficha > .sanfona-ficha > .sanfona-titulo .sanfona-cabecalho {
+    width: 100%;
+    padding: .38rem .45rem .32rem;
+    border-bottom: .6pt solid #bbb;
+    background: #f2f2f2 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .sanfonas-ficha > .sanfona-ficha > .sanfona-titulo .sanfona-rotulo strong {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.02rem;
+    color: #151515;
+  }
+  .sanfonas-ficha > .sanfona-ficha > .sanfona-titulo .sanfona-rotulo strong::before {
+    content: counter(secao-ficha) '. ';
+    color: #6b4d00;
+  }
+  .sanfonas-ficha > .sanfona-ficha > .sanfona-conteudo { padding: .5rem 0 0; animation: none; }
+  .sanfonas-ficha > .sanfona-ficha > .sanfona-conteudo > .ficha-grade { margin-top: 0; }
+
+  /* Painéis internos das sanfonas voltam a ter caixa própria no PDF. */
+  .area-dnd .sanfona-conteudo .painel-dnd {
+    margin: 0 !important;
+    padding: .5rem .6rem !important;
+    border: .6pt solid #c9c9c9 !important;
+    border-radius: 6px !important;
+    background: #fff !important;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  .area-dnd .sanfona-conteudo .painel-dnd > h2 { display: flex !important; }
+
+  .ficha-grade {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .65rem;
+    margin-top: 0;
+  }
+  .ficha-grade > .coluna-ficha { gap: .65rem; }
+  .ficha-grade > .largo-ficha { grid-column: 1 / -1; }
+  .ficha-grade > div:only-child,
+  .ficha-grade > section:only-child { grid-column: 1 / -1; }
+  .largo-ficha { grid-column: 1 / -1; }
+
+  /* ---------- Atributos, testes, defesas e perícias ---------- */
+  .grade-atributos { gap: .35rem; }
+  .atributo {
+    padding: .35rem .2rem .3rem;
+    border: .6pt solid #bbb;
+    border-radius: 6px;
+    background: #fff !important;
+    break-inside: avoid;
+  }
+  .atributo dt { font-size: .56rem; color: #444; }
+  .atributo dd { margin: .12rem 0; font-size: 1.15rem; }
+  .atributo .modificador {
+    padding: .05rem .32rem;
+    border: .5pt solid #aaa;
+    background: #fff !important;
+    color: #333;
+    font-size: .64rem;
+  }
+  .lista-pericias {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .05rem .65rem;
+  }
+  .pericia {
+    gap: .35rem;
+    padding: .2rem .25rem;
+    border-bottom: .4pt solid #ececec;
+    break-inside: avoid;
+  }
+  .pericia:hover { background: none; }
+  .pericia .nome { font-size: .78rem; }
+  .pericia .attr { font-size: .58rem; color: #555; }
+  .pericia.pericia-com-valor .valor { color: #6b4d00; font-weight: 700; }
+  .pontos i { width: 6px; height: 6px; border-color: #666; }
+  .pontos i.ativo { background: #333; }
+
+  /* ---------- Magias, habilidades e poderes ---------- */
+  .lista-poderes { gap: .4rem; }
+  .poder-ficha {
+    gap: .18rem;
+    padding: .4rem .5rem;
+    border: .6pt solid #c9c9c9;
+    border-radius: 6px;
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .poder-cabecalho strong { font-size: .84rem; color: #151515; }
+  .poder-selos { gap: .25rem; }
+  .poder-nivel,
+  .poder-limite {
+    padding: .05rem .35rem;
+    border: .5pt solid #999;
+    border-radius: 999px;
+    background: #fff !important;
+    color: #333;
+    font-size: .6rem;
+  }
+  .poder-descricao.resumida {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+  .poder-descricao { font-size: .8rem; line-height: 1.42; }
+  .grupos-poderes-nivel { gap: .45rem; }
+  .grupos-poderes-nivel .grupo-nivel-poderes {
+    overflow: visible;
+    border: 0;
+    border-left: 1.4pt solid #6b4d00;
+    border-radius: 0;
+    background: #fff !important;
+  }
+  .grupos-poderes-nivel .sanfona-cabecalho {
+    padding: .15rem .45rem .15rem .5rem;
+    background: #fff !important;
+    break-after: avoid;
+  }
+  .grupos-poderes-nivel .sanfona-rotulo strong { font-size: .82rem; color: #6b4d00; }
+  .grupos-poderes-nivel .sanfona-conteudo { padding: .2rem 0 0 .5rem; }
+  .grupos-poderes-nivel .poder-ficha { padding: .32rem .45rem; }
+
+  /* ---------- Talentos, equipamentos, inventário e moedas ---------- */
+  .grade-talentos { gap: .5rem; }
+  .grupo-talentos {
+    padding: .45rem .5rem;
+    border: .6pt solid #c9c9c9;
+    border-radius: 6px;
+    background: #fff !important;
+    break-inside: avoid;
+  }
+  .grupo-talentos h3 { font-size: .74rem; color: #333; }
+  .chips-talentos { margin-top: .2rem; gap: .25rem; }
+  .chips-ficha { gap: .25rem; margin-top: .3rem; }
+  .equipamento-grade { gap: .5rem; margin-top: .35rem; }
+  .equipamento-grupo {
+    padding: .45rem .5rem;
+    border: .6pt solid #c9c9c9;
+    border-radius: 6px;
+    background: #fff !important;
+    break-inside: avoid;
+  }
+  .equipamento-cartao {
+    padding: .25rem .1rem;
+    border-bottom: .4pt solid #ececec;
+    background: #fff !important;
+    break-inside: avoid;
+  }
+  .equipamento-cartao-texto strong { font-size: .8rem; color: #151515; }
+  .equipamento-cartao-texto small { font-size: .68rem; color: #555; }
+  .equipamento-cartao-texto p { font-size: .74rem; }
+  .equipamento-ficha .cabecalho-secao-dnd { margin-bottom: .35rem; }
+  .equipamento-ficha .painel-dnd h2 { margin-bottom: .3rem; }
+  .equipamento-rodape { margin-top: .35rem; font-size: .72rem; }
+  .inventario-grupos {
+    gap: .5rem;
+    margin-top: .35rem;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  }
+  .inventario-grupo {
+    padding: .4rem .5rem;
+    border: .6pt solid #c9c9c9;
+    border-radius: 6px;
+    break-inside: avoid;
+  }
+  .inventario-grupo h3 { font-size: .76rem; margin-bottom: .2rem; }
+  .inventario-grupo li { padding: .22rem 0; }
+  .inventario-grupo li strong { font-size: .8rem; }
+  .inventario-grupo li small { font-size: .68rem; color: #555; }
+  .inventario-grupo li p { font-size: .73rem; margin-top: .08rem; }
+  .moedas-visualizacao {
+    gap: .5rem;
+    margin-top: .35rem;
+  }
+  .moeda-cartao {
+    padding: .45rem .6rem;
+    border: .6pt solid #bbb;
+    border-radius: 6px;
+    background: #fff !important;
+  }
+  .moeda-cartao dt { font-size: .64rem; color: #444; }
+  .moeda-cartao dd { font-size: 1.05rem; color: #151515; }
+
+  /* ---------- Textos longos e anotações ---------- */
+  .texto-dnd.texto-quebrado { font-size: .84rem; line-height: 1.48; }
+  .anotacoes-impressao {
+    display: block;
+    margin-top: .25rem;
+    font-size: .84rem;
+    line-height: 1.48;
+    color: #222;
+  }
+  .cabecalho-secao-dnd { margin-bottom: .35rem; }
+  .sanfona-conteudo .painel-dnd > .texto-dnd:first-of-type { margin-top: 0; }
 }

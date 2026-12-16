@@ -497,7 +497,7 @@ export default async function PaginaMinhaFicha({
                     </div>
                   )}
                   {sessaoAoVivo && (
-                    <p className="texto-dnd">
+                    <p className="texto-dnd dica-ao-vivo">
                       Durante a sessão, use <strong>⚡ Edição rápida</strong> para registrar o uso das
                       magias e poderes com limite; o descanso do mestre restaura os usos.
                     </p>
