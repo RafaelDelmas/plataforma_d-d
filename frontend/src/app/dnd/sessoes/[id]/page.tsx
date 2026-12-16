@@ -313,11 +313,11 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
   if (sessao.status === 'active' || sessao.isOwner) {
     secoesPrincipais.push({
       id: 'combate',
-      rotulo: 'Mapa de combate',
+      rotulo: 'Cenário',
       icone: '🗺️',
       resumo: totalTokens > 0
         ? `${totalTokens} tokens posicionados`
-        : 'Posicione jogadores e inimigos',
+        : 'Monte o cenário com chão, títulos e tokens',
       conteudo: (
         <div id="combate">
           <MapaDoCombate
@@ -521,7 +521,7 @@ export default async function PaginaSessao(props: { params: Promise<{ id: string
         {sessao.status === 'active' && sessao.isOwner && <a href="#descanso">Descanso</a>}
         {sessao.status === 'active' && <a href="#mesa">Mesa</a>}
         {sessao.status === 'active' && <a href="#rolagens">Rolagens</a>}
-        {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Combate</a>}
+        {(sessao.status === 'active' || sessao.isOwner) && <a href="#combate">Cenário</a>}
         <a href="#galeria">Imagens</a>
         <a href="#notas">Notas</a>
         {(sessao.isOwner || sessao.timer || sessao.status === 'finished') && <a href="#cronometro">Tempo</a>}

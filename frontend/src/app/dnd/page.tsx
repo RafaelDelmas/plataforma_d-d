@@ -126,7 +126,7 @@ export default async function PaginaDnd() {
   const vida = ficha ? porcentagemVida(ficha) : 0;
 
   const atalhos: Atalho[] = [
-    { chave: 'sessoes', titulo: 'Sessões', descricao: 'Mesas, convites e o mapa de combate ao vivo.', href: '/dnd/sessoes', icone: <IconeMapa /> },
+    { chave: 'sessoes', titulo: 'Sessões', descricao: 'Mesas, convites e o cenário ao vivo.', href: '/dnd/sessoes', icone: <IconeMapa /> },
     { chave: 'ficha', titulo: 'Minha Ficha', descricao: 'PV, atributos, perícias e anotações.', href: '/dnd/minha-ficha', icone: <IconeFicha /> },
     { chave: 'aventuras', titulo: 'Aventuras', descricao: 'Seus textos, imagens e entidades.', href: '/dnd/aventuras', icone: <IconeAventura /> },
     { chave: 'mapas', titulo: 'Mapas', descricao: 'Quadro infinito com sprites e pastas.', href: '/dnd/mapas', icone: <IconeMapa /> },
@@ -271,7 +271,7 @@ export default async function PaginaDnd() {
         <h2 id="titulo-comeco">Por onde começar</h2>
         <p className="texto-dnd">
           Abra <strong>Minha Ficha</strong> para conferir PV e perícias. Em uma sessão ativa, a aba
-          <strong> Mesa</strong> mostra vida, rolagens e o mapa de combate ao vivo — e o <strong>Dado rápido</strong>
+          <strong> Mesa</strong> mostra vida, rolagens e o cenário ao vivo — e o <strong>Dado rápido</strong>
           fica sempre à mão.
         </p>
         {podeMestre && (

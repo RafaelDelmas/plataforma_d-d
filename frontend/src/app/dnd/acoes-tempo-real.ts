@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requisitarApi } from '../../infraestrutura/api';
 import { exigirUsuario, obterTokenSessao } from '../../infraestrutura/sessao';
-import type { BatalhaSessao, CombatenteBatalha, CronometroSessao } from './dados-ficha';
+import type { BatalhaSessao, CombatenteBatalha, CronometroSessao, TituloCenario } from './dados-ficha';
 
 export type EstadoMesa = { situacao: 'inicial' | 'sucesso' | 'erro'; mensagem: string };
 
@@ -234,28 +234,78 @@ function normalizarTokens(bruto: unknown): { id: string; name: string; kind: 'jo
   return tokens;
 }
 
-/** Publica o posicionamento dos tokens do mapa de combate (o mestre move, todos veem). */
-export async function publicarCombate(sessaoId: string, tokens: unknown): Promise<EstadoMesa> {
+function normalizarChaoCenario(bruto: unknown): Record<string, string> | null {
+  if (bruto === undefined || bruto === null) return {};
+  if (typeof bruto !== 'object' || Array.isArray(bruto)) return null;
+  const chao: Record<string, string> = {};
+  for (const [celula, cor] of Object.entries(bruto as Record<string, unknown>)) {
+    if (!/^\d+:\d+$/.test(celula)) return null;
+    if (typeof cor !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(cor.trim())) return null;
+    chao[celula] = cor.trim().toLowerCase();
+  }
+  if (Object.keys(chao).length > 96) return null;
+  return chao;
+}
+
+function normalizarTitulosCenario(bruto: unknown): TituloCenario[] | null {
+  if (bruto === undefined || bruto === null) return [];
+  if (!Array.isArray(bruto) || bruto.length > 100) return null;
+  const ids = new Set<string>();
+  const titulos: TituloCenario[] = [];
+  for (const item of bruto) {
+    if (!item || typeof item !== 'object') return null;
+    const registro = item as Record<string, unknown>;
+    const id = typeof registro.id === 'string' ? registro.id.trim() : '';
+    const text = typeof registro.text === 'string' ? registro.text.trim() : '';
+    const column = Number(registro.column);
+    const row = Number(registro.row);
+    if (!id || !text || text.length > 120 || ids.has(id)) return null;
+    if (!Number.isInteger(column) || column < 0 || column > 99) return null;
+    if (!Number.isInteger(row) || row < 0 || row > 99) return null;
+    ids.add(id);
+    const color = typeof registro.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(registro.color.trim())
+      ? registro.color.trim().toLowerCase()
+      : null;
+    const fonteBruta = registro.fonte === null || registro.fonte === undefined
+      ? null
+      : Number(registro.fonte);
+    const fonte = fonteBruta !== null && Number.isInteger(fonteBruta)
+      ? Math.min(48, Math.max(8, fonteBruta))
+      : null;
+    titulos.push({ id, text, column, row, color, fonte });
+  }
+  return titulos;
+}
+
+/** Publica tokens, chão e títulos do cenário (o mestre edita, todos veem). */
+export async function publicarCombate(
+  sessaoId: string,
+  cenario: { tokens: unknown; chao?: unknown; titulos?: unknown },
+): Promise<EstadoMesa> {
   const token = await obterTokenSessao();
   if (!token) redirect('/login');
 
   if (!sessaoId) return { situacao: 'erro', mensagem: 'Sessão inválida.' };
-  const normalizados = normalizarTokens(tokens);
-  if (!normalizados) return { situacao: 'erro', mensagem: 'Mapa de combate inválido.' };
+  const normalizados = normalizarTokens(cenario.tokens);
+  if (!normalizados) return { situacao: 'erro', mensagem: 'Cenário inválido.' };
+  const chao = normalizarChaoCenario(cenario.chao);
+  if (!chao) return { situacao: 'erro', mensagem: 'Cores de chão inválidas no cenário.' };
+  const titulos = normalizarTitulosCenario(cenario.titulos);
+  if (!titulos) return { situacao: 'erro', mensagem: 'Títulos inválidos no cenário.' };
 
   const resposta = await requisitarApi(`/sessions/${encodeURIComponent(sessaoId)}/combat-map`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tokens: normalizados }),
+    body: JSON.stringify({ tokens: normalizados, chao, titulos }),
   }, token).catch(() => null);
-  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível atualizar o mapa de combate.' };
+  if (!resposta) return { situacao: 'erro', mensagem: 'Não foi possível atualizar o cenário.' };
 
-  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para alterar o mapa de combate.');
+  const bloqueio = await mensagemDeErro(resposta, 'Sem permissão para alterar o cenário.');
   if (bloqueio) return { situacao: 'erro', mensagem: bloqueio };
   if (!resposta.ok) {
     return {
       situacao: 'erro',
-      mensagem: await mensagemDaResposta(resposta, 'Não foi possível atualizar o mapa de combate.'),
+      mensagem: await mensagemDaResposta(resposta, 'Não foi possível atualizar o cenário.'),
     };
   }
 

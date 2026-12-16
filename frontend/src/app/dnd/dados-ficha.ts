@@ -234,7 +234,7 @@ export type SpritePersonalizado = {
 
 export type TipoTokenCombate = 'jogador' | 'inimigo' | 'aliado';
 
-/** Token do mapa de combate: jogador, inimigo ou aliado posicionado pelo mestre. */
+/** Token do cenário da sessão: jogador, inimigo ou aliado posicionado pelo mestre. */
 export type TokenCombate = {
   id: string;
   name: string;
@@ -244,10 +244,24 @@ export type TokenCombate = {
   usuarioId?: string | null;
 };
 
+/** Título/texto posicionado no cenário da sessão. */
+export type TituloCenario = {
+  id: string;
+  text: string;
+  column: number;
+  row: number;
+  color?: string | null;
+  fonte?: number | null;
+};
+
 export type MapaCombate = {
   width: number;
   height: number;
   tokens: TokenCombate[];
+  /** Cores de chão por célula (`coluna:linha` → `#rrggbb`). */
+  chao?: Record<string, string>;
+  /** Títulos/textos posicionados sobre o cenário. */
+  titulos?: TituloCenario[];
 };
 
 /** Combatente do modo de batalha: criatura/aliado com PV atual e total. */

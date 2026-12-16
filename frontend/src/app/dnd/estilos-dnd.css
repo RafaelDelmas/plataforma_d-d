@@ -1513,24 +1513,110 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 }
 .modo-rolagem input { accent-color: var(--dnd-ouro); }
 
-/* ---------- Mapa de combate da sessão ---------- */
-.combate-controles {
+/* ---------- Cenário da sessão (antes mapa de combate) ---------- */
+.cenario-construcao {
+  display: grid;
+  gap: .9rem;
+  align-items: start;
+}
+@media (min-width: 70rem) {
+  .cenario-construcao { grid-template-columns: minmax(0, 1fr) 19rem; }
+}
+.cenario-principal { min-width: 0; }
+.cenario-visualizacao { min-width: 0; }
+
+.cenario-ferramentas {
   display: flex;
   flex-wrap: wrap;
-  gap: .7rem;
-  margin-bottom: .8rem;
+  gap: .4rem;
+  margin-bottom: .55rem;
 }
-.combate-grupo {
+.cenario-ferramenta {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  width: auto;
+  min-height: 2.25rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .04);
+  color: var(--dnd-texto);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.cenario-ferramenta:hover { border-color: var(--dnd-ouro); color: var(--dnd-ouro-claro); }
+.cenario-ferramenta.ativa {
+  border-color: rgb(232 185 85 / .65);
+  background: rgb(232 185 85 / .16);
+  color: var(--dnd-ouro);
+}
+
+.cenario-paleta {
   display: flex;
-  align-items: flex-end;
-  gap: .45rem;
-  flex: 1 1 16rem;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .75rem;
+  margin-bottom: .6rem;
+  padding: .5rem .65rem;
+  border: 1px dashed var(--dnd-borda-forte);
+  border-radius: 10px;
+  background: rgb(18 16 26 / .38);
 }
-.combate-campo { flex: 1 1 auto; }
-.combate-grupo .botao-dnd-secundario { flex-shrink: 0; }
-.combate-grupo select,
-.combate-grupo input { width: 100%; }
+.cenario-paleta-rotulo {
+  color: var(--dnd-texto-suave);
+  font-size: .66rem;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.cenario-cores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+.cenario-cor {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / .25);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform .12s, box-shadow .12s, border-color .12s;
+}
+.cenario-cor:hover { transform: translateY(-1px); border-color: #fff; }
+.cenario-cor.ativa {
+  border-color: var(--dnd-ouro);
+  box-shadow: 0 0 0 2px rgb(232 185 85 / .32);
+}
+.cenario-cor-personalizada {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: 0;
+  color: var(--dnd-texto-suave);
+  font-size: .72rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cenario-cor-personalizada input[type='color'],
+.cenario-campo-cor input[type='color'] {
+  width: 2.2rem;
+  height: 1.9rem;
+  min-height: 0;
+  padding: .1rem;
+  border: 1px solid var(--dnd-borda-forte);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.cenario-campo-cor { flex: 0 1 4.5rem; }
+.cenario-campo-cor input[type='color'] { width: 100%; min-height: 2.6rem; }
 
 .quadro-combate {
   overflow-x: auto;
@@ -1547,7 +1633,12 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   border-radius: 12px;
   background: rgb(15 13 21 / .6);
 }
+.grade-combate.modo-construcao {
+  user-select: none;
+  touch-action: none;
+}
 .celula-combate {
+  position: relative;
   aspect-ratio: 1;
   min-width: 2rem;
   display: flex;
@@ -1561,6 +1652,7 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   font-size: .72rem;
   font-weight: 800;
   letter-spacing: .02em;
+  overflow: visible;
   cursor: pointer;
 }
 .celula-combate:hover { border-color: var(--dnd-ouro); }
@@ -1568,23 +1660,52 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 .grade-combate.somente-leitura .celula-combate:hover { border-color: var(--dnd-borda); }
 
 .celula-combate.token-jogador {
-  border-color: rgb(94 196 255 / .6);
-  background: rgb(94 196 255 / .22);
-  color: #bfe9ff;
+  border-color: rgb(94 196 255 / .75);
+  color: #d9f2ff;
+  box-shadow: inset 0 0 0 999px rgb(94 196 255 / .34);
 }
 .celula-combate.token-inimigo {
-  border-color: rgb(255 120 120 / .65);
-  background: rgb(255 120 120 / .22);
-  color: #ffc4c4;
+  border-color: rgb(255 120 120 / .8);
+  color: #ffe0e0;
+  box-shadow: inset 0 0 0 999px rgb(255 120 120 / .36);
 }
 .celula-combate.token-aliado {
-  border-color: rgb(232 185 85 / .65);
-  background: rgb(232 185 85 / .22);
-  color: var(--dnd-ouro-claro);
+  border-color: rgb(232 185 85 / .8);
+  color: #fff1cf;
+  box-shadow: inset 0 0 0 999px rgb(232 185 85 / .32);
 }
-.celula-combate[aria-pressed='true'] {
+.celula-combate.selecionada {
+  z-index: 2;
   outline: 2px solid var(--dnd-ouro);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+.token-celula {
+  position: relative;
+  z-index: 2;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .75);
+  pointer-events: none;
+}
+.titulo-cenario {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  max-width: none;
+  padding: .06rem .35rem;
+  border: 1px solid rgb(255 255 255 / .18);
+  border-radius: 999px;
+  background: rgb(15 13 21 / .82);
+  box-shadow: 0 3px 10px rgb(0 0 0 / .45);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.titulo-cenario.selecionado {
+  border-color: #a98bff;
+  box-shadow: 0 0 0 2px rgb(169 139 255 / .35), 0 3px 10px rgb(0 0 0 / .45);
 }
 
 .combate-legenda {
@@ -1607,51 +1728,175 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
 .legenda-combate.inimigo::before { background: #ff7878; }
 .legenda-combate.aliado::before { background: #e8b955; }
 
+.cenario-painel {
+  display: grid;
+  gap: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 12px;
+  background: rgb(18 16 26 / .55);
+}
+.cenario-painel-secao {
+  display: grid;
+  gap: .5rem;
+  align-content: start;
+  padding-bottom: .75rem;
+  border-bottom: 1px dashed var(--dnd-borda);
+}
+.cenario-painel-secao:last-child { padding-bottom: 0; border-bottom: 0; }
+.cenario-painel-secao h3 {
+  margin: 0;
+  color: var(--dnd-ouro-claro);
+  font-size: .76rem;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.cenario-painel .campo { font-size: .8rem; }
+.cenario-painel .campo input,
+.cenario-painel .campo select { min-height: 2.3rem; padding: .4rem .55rem; font-size: .86rem; }
+.cenario-titulo-estilo {
+  display: flex;
+  align-items: flex-end;
+  gap: .55rem;
+}
+.cenario-titulo-estilo .campo:last-child { flex: 1; min-width: 0; }
+.cenario-painel-dica {
+  margin: 0;
+  font-size: .78rem;
+  line-height: 1.42;
+}
+.cenario-lista-titulos {
+  display: grid;
+  gap: .28rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  margin: .1rem 0 0;
+  padding: 0;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.cenario-lista-titulos button {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  min-height: 2.1rem;
+  padding: .3rem .45rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dnd-texto);
+  font: inherit;
+  font-size: .78rem;
+  text-align: left;
+  cursor: pointer;
+}
+.cenario-lista-titulos button:hover { border-color: var(--dnd-ouro); }
+.cenario-lista-titulos button.ativo {
+  border-color: rgb(169 139 255 / .65);
+  background: rgb(169 139 255 / .12);
+}
+.cenario-lista-titulo-cor {
+  flex-shrink: 0;
+  width: .72rem;
+  height: .72rem;
+  border: 1px solid rgb(255 255 255 / .35);
+  border-radius: 999px;
+}
+.cenario-lista-titulo-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cenario-lista-titulos small {
+  flex-shrink: 0;
+  color: var(--dnd-texto-suave);
+  font-size: .66rem;
+  font-variant-numeric: tabular-nums;
+}
+.cenario-token-adicionar {
+  display: grid;
+  gap: .35rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px dashed rgb(255 255 255 / .08);
+}
+.cenario-token-adicionar .botao-dnd-secundario { width: 100%; }
 .lista-tokens-combate {
   display: grid;
   gap: .4rem;
-  margin: .8rem 0 0;
+  margin: .2rem 0 0;
   padding: 0;
   list-style: none;
 }
+.cenario-lista-tokens {
+  max-height: 14rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
 .token-lista {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .55rem;
-  padding: .4rem .6rem;
+  gap: .45rem;
+  padding: .35rem .45rem;
   border: 1px solid var(--dnd-borda);
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgb(18 16 26 / .45);
+  font-size: .82rem;
 }
 .token-ponto {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  width: 1.8rem;
-  height: 1.8rem;
+  width: 1.7rem;
+  height: 1.7rem;
   border-radius: 999px;
   background: rgb(255 255 255 / .08);
-  font-size: .68rem;
+  font-size: .64rem;
   font-weight: 800;
 }
 .token-lista.token-jogador .token-ponto { background: rgb(94 196 255 / .25); color: #bfe9ff; }
 .token-lista.token-inimigo .token-ponto { background: rgb(255 120 120 / .25); color: #ffc4c4; }
 .token-lista.token-aliado .token-ponto { background: rgb(232 185 85 / .25); color: var(--dnd-ouro-claro); }
-.token-lista .nome { font-weight: 700; }
+.token-lista .nome {
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
 .token-lista .posicao {
-  margin-left: auto;
   color: var(--dnd-texto-suave);
-  font-size: .76rem;
+  font-size: .68rem;
   white-space: nowrap;
 }
 .token-lista .botao-dnd-secundario.pequeno {
   width: auto;
-  min-height: 1.9rem;
-  padding: .2rem .6rem;
-  font-size: .74rem;
+  min-height: 1.8rem;
+  margin-left: auto;
+  padding: .15rem .55rem;
+  font-size: .68rem;
 }
 .combate-acoes { align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .combate-botoes { display: flex; flex-wrap: wrap; gap: .45rem; }
+.cenario-acoes { margin-top: .6rem; }
+
+@media (max-width: 68rem) {
+  .grade-combate {
+    min-width: 0;
+    max-width: none;
+    gap: 2px;
+    padding: 3px;
+  }
+  .celula-combate { min-width: 0; border-radius: 4px; font-size: .58rem; }
+  .token-celula { font-size: .58rem; }
+  .titulo-cenario {
+    transform: translate(-50%, -50%) scale(.82);
+    padding: .03rem .25rem;
+  }
+}
 
 /* ---------- Aventuras ---------- */
 .migalhas-dnd {

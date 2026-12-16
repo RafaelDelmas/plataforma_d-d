@@ -36,10 +36,25 @@ export type TokenCombate = {
   usuarioId?: string | null;
 };
 
+export type TituloCenario = {
+  id: string;
+  text: string;
+  column: number;
+  row: number;
+  /** Cor do texto em hexadecimal (#rrggbb); null usa a cor padrão da interface. */
+  color: string | null;
+  /** Tamanho da fonte em pixels (8 a 48); null usa o padrão. */
+  fonte: number | null;
+};
+
 export type MapaCombate = {
   width: number;
   height: number;
   tokens: TokenCombate[];
+  /** Cores de chão por célula (`coluna:linha` → `#rrggbb`). */
+  chao?: Record<string, string>;
+  /** Títulos/textos posicionados sobre o cenário. */
+  titulos?: TituloCenario[];
 };
 
 // Modo de batalha: contador rápido de vida de criaturas e aliados adicionados

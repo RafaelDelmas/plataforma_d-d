@@ -6,9 +6,11 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -157,12 +159,53 @@ export class TokenCombateDto {
   usuarioId?: string | null;
 }
 
+export class TituloCenarioDto {
+  @IsUUID()
+  id!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  text!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  column!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  row!: number;
+
+  @IsOptional()
+  @Matches(/^#[0-9A-Fa-f]{6}$/)
+  color?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(8)
+  @Max(48)
+  fonte?: number | null;
+}
+
 export class SalvarCombateDto {
   @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => TokenCombateDto)
   tokens!: TokenCombateDto[];
+
+  @IsOptional()
+  @IsObject()
+  chao?: Record<string, string>;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => TituloCenarioDto)
+  titulos?: TituloCenarioDto[];
 }
 
 export class CombatenteBatalhaDto {

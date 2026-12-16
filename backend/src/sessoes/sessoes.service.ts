@@ -30,6 +30,7 @@ import {
   type CronometroSessao,
   type MapaCombate,
   type ProjecaoSessao,
+  type TituloCenario,
   type TokenCombate,
 } from '../banco/esquema.js';
 import { ServicoS3 } from '../armazenamento/s3.service.js';
@@ -712,12 +713,12 @@ export class ServicoSessoes {
         || token.row < 0
         || token.row >= ALTURA_COMBATE
       ) {
-        throw new ConflictException('Token posicionado fora do mapa.');
+        throw new ConflictException('Token posicionado fora do cenário.');
       }
       const celula = `${token.column}:${token.row}`;
       if (celulas.has(celula)) throw new ConflictException('Dois tokens não podem ocupar a mesma célula.');
       celulas.add(celula);
-      if (ids.has(token.id)) throw new ConflictException('Token duplicado no mapa.');
+      if (ids.has(token.id)) throw new ConflictException('Token duplicado no cenário.');
       ids.add(token.id);
       return {
         id: token.id,
@@ -729,7 +730,60 @@ export class ServicoSessoes {
       };
     });
 
-    const mapa: MapaCombate = { width: LARGURA_COMBATE, height: ALTURA_COMBATE, tokens };
+    const titulos: TituloCenario[] = [];
+    for (const titulo of dados.titulos ?? []) {
+      const texto = titulo.text.trim();
+      if (!texto) throw new ConflictException('Todo título precisa de um texto.');
+      if (
+        titulo.column < 0
+        || titulo.column >= LARGURA_COMBATE
+        || titulo.row < 0
+        || titulo.row >= ALTURA_COMBATE
+      ) {
+        throw new ConflictException('Título posicionado fora do cenário.');
+      }
+      if (ids.has(titulo.id)) throw new ConflictException('Elemento duplicado no cenário.');
+      ids.add(titulo.id);
+      const celula = `${titulo.column}:${titulo.row}`;
+      if (celulas.has(celula)) {
+        throw new ConflictException('Já existe um token ou título nesta célula do cenário.');
+      }
+      celulas.add(celula);
+      titulos.push({
+        id: titulo.id,
+        text: texto.slice(0, 120),
+        column: titulo.column,
+        row: titulo.row,
+        color: titulo.color ? titulo.color.trim().toLowerCase() : null,
+        fonte: titulo.fonte ?? 14,
+      });
+    }
+
+    const chao: Record<string, string> = {};
+    for (const [celula, cor] of Object.entries(dados.chao ?? {})) {
+      const partes = /^(\d+):(\d+)$/.exec(celula);
+      if (!partes) throw new ConflictException('Posição de chão inválida no cenário.');
+      const coluna = Number(partes[1]);
+      const linha = Number(partes[2]);
+      if (coluna < 0 || coluna >= LARGURA_COMBATE || linha < 0 || linha >= ALTURA_COMBATE) {
+        throw new ConflictException('Chão posicionado fora do cenário.');
+      }
+      if (typeof cor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(cor.trim())) {
+        throw new ConflictException('Cor de chão inválida no cenário.');
+      }
+      chao[`${coluna}:${linha}`] = cor.trim().toLowerCase();
+    }
+    if (Object.keys(chao).length > LARGURA_COMBATE * ALTURA_COMBATE) {
+      throw new ConflictException('O chão do cenário excede o tamanho do quadro.');
+    }
+
+    const mapa: MapaCombate = {
+      width: LARGURA_COMBATE,
+      height: ALTURA_COMBATE,
+      tokens,
+      chao,
+      titulos,
+    };
     await this.servicoBanco.banco
       .update(sessoesJogo)
       .set({ combatMap: mapa })
