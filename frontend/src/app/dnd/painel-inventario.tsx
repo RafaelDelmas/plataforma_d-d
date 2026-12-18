@@ -173,7 +173,7 @@ export function PainelInventario({
     )));
   }
 
-  const tituloPadrao = ehEquipamento ? 'Equipamentos' : 'Inventário';
+  const tituloPadrao = ehEquipamento ? 'Equipamentos' : 'Inventário geral/outros itens';
   const descricaoPadrao = ehEquipamento
     ? 'Armas, armaduras e escudos. Marque como “Equipado” o que está em uso; o restante fica na reserva. Durante a sessão, você e o mestre podem editar sem aprovação.'
     : 'Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, você e o mestre podem adicionar ou remover itens sem aprovação.';

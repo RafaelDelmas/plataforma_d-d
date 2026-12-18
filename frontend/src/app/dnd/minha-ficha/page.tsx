@@ -169,7 +169,7 @@ export default async function PaginaMinhaFicha({
         ]
       : []),
     { href: '#equipamentos', rotulo: '⚔️ Equipamentos' },
-    { href: '#inventario', rotulo: '🎒 Inventário' },
+    { href: '#inventario', rotulo: '🎒 Inventário geral/outros itens' },
     { href: '#moedas', rotulo: '🪙 Moedas' },
     { href: '#anotacoes', rotulo: '📝 Anotações' },
     { href: '#poderes', rotulo: '✨ Poderes' },
@@ -353,7 +353,7 @@ export default async function PaginaMinhaFicha({
           </li>
           <li>
             <a href="#inventario" className="resumo-cartao">
-              <span className="resumo-cartao-rotulo">Inventário</span>
+              <span className="resumo-cartao-rotulo">Inventário geral/outros itens</span>
               <strong>{itensInventario.length}</strong>
               <small>
                 {itensInventario.length === 1 ? '1 item' : `${itensInventario.length} itens`}
@@ -584,7 +584,7 @@ export default async function PaginaMinhaFicha({
           },
           {
             id: 'inventario',
-            rotulo: 'Inventário',
+            rotulo: 'Inventário geral/outros itens',
             icone: '🎒',
             resumo: `${itensInventario.length} ${itensInventario.length === 1 ? 'item' : 'itens'} · ${unidadesInventario} ${unidadesInventario === 1 ? 'unidade' : 'unidades'}`,
             conteudo: (
@@ -596,7 +596,7 @@ export default async function PaginaMinhaFicha({
                     podeEditar={Boolean(sessaoAoVivo)}
                     donoId={usuario.id}
                     sessaoId={sessaoAoVivo?.id ?? null}
-                    titulo="Inventário"
+                    titulo="Inventário geral/outros itens"
                     idTitulo="titulo-inventario-ficha"
                     descricao="Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, adicione ou edite direto pelo celular, sem aprovação da ficha."
                   />

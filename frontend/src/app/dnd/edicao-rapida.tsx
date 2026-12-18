@@ -150,14 +150,14 @@ export function EdicaoRapida({
               </section>
 
               <section className="edicao-rapida-secao" aria-labelledby="edicao-rapida-inventario">
-                <h3 id="edicao-rapida-inventario">🎒 Inventário</h3>
+                <h3 id="edicao-rapida-inventario">🎒 Inventário geral/outros itens</h3>
                 <PainelInventario
                   itens={itens}
                   escopo="inventario"
                   podeEditar
                   donoId={usuarioId}
                   sessaoId={sessaoId}
-                  titulo="Inventário"
+                  titulo="Inventário geral/outros itens"
                   idTitulo="titulo-inventario-edicao-rapida"
                   descricao="Poções e itens diversos. Adicione, edite ou remova sem sair da edição rápida; tudo salva direto na sessão."
                 />

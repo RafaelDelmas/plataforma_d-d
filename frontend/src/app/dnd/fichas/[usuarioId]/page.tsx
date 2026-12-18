@@ -143,7 +143,7 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
         podeEditar={ficha.editable}
         usuarioId={usuarioId}
         donoId={usuarioId}
-        titulo={`Inventário de ${ficha.user.name}`}
+        titulo={`Inventário geral/outros itens de ${ficha.user.name}`}
         idTitulo="titulo-inventario-mestre"
         descricao="Poções e itens diversos. Durante a sessão, o mestre e o jogador podem adicionar ou remover itens diretamente. Fora da sessão, fica somente leitura (o administrador pode editar a qualquer momento)."
       />
