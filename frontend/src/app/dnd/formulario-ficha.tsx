@@ -1078,14 +1078,14 @@ export function FormularioFicha({
 
       <SecaoFormulario
         id="inventario"
-        titulo="Inventário geral/outros itens"
-        resumo={`${itensInventario.length} ${itensInventario.length === 1 ? 'item' : 'itens'}`}
+        titulo="Outros itens"
+        resumo={`${itensInventario.length} ${itensInventario.length === 1 ? 'item' : 'itens'} · inventário geral`}
         aberta={secoesAbertas.includes('inventario')}
         onToggle={() => alternarSecao('inventario')}
       >
         <p className="descricao-secao">
-          Poções, itens gerais, tesouros e outros itens diversos. Durante a sessão, o inventário
-          também pode ser alterado direto na ficha, sem aprovação.
+          Inventário geral: poções, itens gerais, tesouros e outros itens diversos. Durante a
+          sessão, também pode ser alterado direto na ficha, sem aprovação.
         </p>
         {renderizarItensEdicao(itensInventario, 'inventario')}
       </SecaoFormulario>
