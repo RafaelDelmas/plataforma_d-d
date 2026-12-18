@@ -207,10 +207,6 @@ ${conteudo}
 `;
 }
 
-function modificador(valor: number) {
-  return Math.floor((valor - 10) / 2);
-}
-
 function numero(valor: unknown, padrao: number) {
   const convertido = typeof valor === 'number' ? valor : Number(valor);
   return Number.isFinite(convertido) ? convertido : padrao;
@@ -218,22 +214,18 @@ function numero(valor: unknown, padrao: number) {
 
 function defensasDoNpc(conteudo: ConteudoFicha) {
   const atributos = conteudo.attributes ?? {} as Partial<Record<string, number>>;
-  const forca = numero(atributos.strength, 10);
-  const destreza = numero(atributos.dexterity, 10);
-  const constituicao = numero(atributos.constitution, 10);
-  const inteligencia = numero(atributos.intelligence, 10);
-  const sabedoria = numero(atributos.wisdom, 10);
-  const carisma = numero(atributos.charisma, 10);
-  const nivel = numero(conteudo.level, 1);
-  const extras = conteudo.defenseExtras ?? {} as Partial<Record<string, number>>;
-  const base = numero(extras.base, 10);
-  const metadeNivel = Math.floor(nivel / 2);
+  const defesas = conteudo.defenseExtras ?? {} as Partial<Record<string, number>>;
   return {
-    forca, destreza, constituicao, inteligencia, sabedoria, carisma,
-    ac: base + Math.max(modificador(destreza), modificador(inteligencia)) + metadeNivel + numero(extras.ac, 0),
-    fortitude: base + Math.max(modificador(forca), modificador(constituicao)) + metadeNivel + numero(extras.fortitude, 0),
-    reflex: base + Math.max(modificador(destreza), modificador(inteligencia)) + metadeNivel + numero(extras.reflex, 0),
-    will: base + Math.max(modificador(sabedoria), modificador(carisma)) + metadeNivel + numero(extras.will, 0),
+    forca: numero(atributos.strength, 10),
+    destreza: numero(atributos.dexterity, 10),
+    constituicao: numero(atributos.constitution, 10),
+    inteligencia: numero(atributos.intelligence, 10),
+    sabedoria: numero(atributos.wisdom, 10),
+    carisma: numero(atributos.charisma, 10),
+    ac: numero(defesas.ac, 0),
+    fortitude: numero(defesas.fortitude, 0),
+    reflex: numero(defesas.reflex, 0),
+    will: numero(defesas.will, 0),
   };
 }
 

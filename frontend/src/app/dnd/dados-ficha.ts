@@ -12,8 +12,8 @@ export type ConteudoFicha = {
   level: number;
   attributes: Record<ChaveAtributo, number>;
   hitPoints: { current: number; maximum: number };
-  /** Bônus das defesas: base compartilhada + extra por defesa. O total é calculado na apresentação. */
-  defenseExtras: { base: number; ac: number; fortitude: number; reflex: number; will: number };
+  /** Valores manuais das defesas (CA, Fortitude, Reflexos e Vontade), sem cálculo automático. */
+  defenseExtras: { ac: number; fortitude: number; reflex: number; will: number };
   initiative: number;
   speed: number;
   savingThrows: ChaveAtributo[];
@@ -352,38 +352,26 @@ export function bonusSalvaguarda(conteudo: ConteudoFicha, chave: ChaveAtributo) 
 
 export type ChaveDefesa = 'ac' | 'fortitude' | 'reflex' | 'will';
 
-/** Defesas no estilo D&D 4e: cada uma usa o melhor modificador do par de atributos. */
+/** Defesas preenchidas manualmente na ficha; não há cálculo automático. */
 export const defesas: {
   chave: ChaveDefesa;
   nome: string;
   sigla: string;
-  par: [ChaveAtributo, ChaveAtributo];
 }[] = [
-  { chave: 'ac', nome: 'Classe de Armadura', sigla: 'CA', par: ['dexterity', 'intelligence'] },
-  { chave: 'fortitude', nome: 'Fortitude', sigla: 'FORT', par: ['strength', 'constitution'] },
-  { chave: 'reflex', nome: 'Reflexos', sigla: 'REF', par: ['dexterity', 'intelligence'] },
-  { chave: 'will', nome: 'Vontade', sigla: 'VON', par: ['wisdom', 'charisma'] },
+  { chave: 'ac', nome: 'Classe de Armadura', sigla: 'CA' },
+  { chave: 'fortitude', nome: 'Fortitude', sigla: 'FORT' },
+  { chave: 'reflex', nome: 'Reflexos', sigla: 'REF' },
+  { chave: 'will', nome: 'Vontade', sigla: 'VON' },
 ];
 
-export function parDefesa(defesa: (typeof defesas)[number]) {
-  return defesa.par.map((chave) => siglaAtributo(chave)).join('/');
-}
-
-/** Total da defesa: base + melhor modificador do par + ⌊nível/2⌋ + extra da própria defesa. */
+/** Devolve os valores de defesa preenchidos na ficha, sem cálculo. */
 export function calcularDefesas(conteudo: ConteudoFicha) {
-  const metadeNivel = Math.floor((conteudo.level || 1) / 2);
-  const base = conteudo.defenseExtras?.base ?? 0;
-  const total = (chave: ChaveDefesa) => {
-    const defesa = defesas.find((outra) => outra.chave === chave);
-    if (!defesa) return base;
-    const [primeiro, segundo] = defesa.par;
-    const modificador = Math.max(
-      modificadorAtributo(conteudo.attributes[primeiro]),
-      modificadorAtributo(conteudo.attributes[segundo]),
-    );
-    return base + modificador + metadeNivel + (conteudo.defenseExtras?.[chave] ?? 0);
+  return {
+    ac: conteudo.defenseExtras?.ac ?? 0,
+    fortitude: conteudo.defenseExtras?.fortitude ?? 0,
+    reflex: conteudo.defenseExtras?.reflex ?? 0,
+    will: conteudo.defenseExtras?.will ?? 0,
   };
-  return { ac: total('ac'), fortitude: total('fortitude'), reflex: total('reflex'), will: total('will') };
 }
 
 export function porcentagemVida(conteudo: ConteudoFicha) {
@@ -408,7 +396,7 @@ export function conteudoPadrao(): ConteudoFicha {
     level: 1,
     attributes: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     hitPoints: { current: 0, maximum: 0 },
-    defenseExtras: { base: 0, ac: 0, fortitude: 0, reflex: 0, will: 0 },
+    defenseExtras: { ac: 0, fortitude: 0, reflex: 0, will: 0 },
     initiative: 0,
     speed: 30,
     savingThrows: [],
@@ -476,6 +464,38 @@ function numero(valor: unknown, padrao: number, minimo: number, maximo: number) 
   return Number.isFinite(convertido) ? Math.min(Math.max(convertido, minimo), maximo) : padrao;
 }
 
+/** Defesas são valores manuais; fichas antigas com `base` são convertidas uma vez para o total exibido. */
+function normalizarDefesas(
+  bruto: Partial<Record<string, unknown>> | undefined,
+  atributos: Record<ChaveAtributo, number>,
+  nivel: number,
+): ConteudoFicha['defenseExtras'] {
+  const valores = bruto && typeof bruto === 'object' ? bruto : {};
+  const legado = Object.prototype.hasOwnProperty.call(valores, 'base');
+  const ler = (chave: string) => numero(valores[chave], 0, -99, 999);
+  if (!legado) {
+    return {
+      ac: ler('ac'),
+      fortitude: ler('fortitude'),
+      reflex: ler('reflex'),
+      will: ler('will'),
+    };
+  }
+  const base = numero(valores.base, 0, -99, 999);
+  const modificador = (chave: ChaveAtributo) => modificadorAtributo(atributos[chave]);
+  const metadeNivel = Math.floor(nivel / 2);
+  const total = (par: [ChaveAtributo, ChaveAtributo], extra: string) => Math.min(
+    Math.max(base + Math.max(modificador(par[0]), modificador(par[1])) + metadeNivel + ler(extra), -99),
+    999,
+  );
+  return {
+    ac: total(['dexterity', 'intelligence'], 'ac'),
+    fortitude: total(['strength', 'constitution'], 'fortitude'),
+    reflex: total(['dexterity', 'intelligence'], 'reflex'),
+    will: total(['wisdom', 'charisma'], 'will'),
+  };
+}
+
 /** Fichas antigas guardavam o grau de proficiência (0/1/2); converte para o valor numérico da perícia. */
 function valorDePericia(
   encontrada: { value?: unknown; rank?: unknown } | undefined,
@@ -499,7 +519,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
   const parcial = bruto as Partial<ConteudoFicha>;
   const atributosBrutos = parcial.attributes;
   const vida = parcial.hitPoints;
-  const defesasBrutas = parcial.defenseExtras;
+  const defesasBrutas = parcial.defenseExtras as Partial<Record<string, unknown>> | undefined;
   const listaPericias = periciasExtras.length > 0 ? [...pericias, ...periciasExtras] : pericias;
   const nivel = numero(parcial.level, base.level, 1, 20);
   const atributosNormalizados: Record<ChaveAtributo, number> = {
@@ -534,13 +554,7 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
       current: numero(vida?.current, 0, 0, 999),
       maximum: numero(vida?.maximum, 0, 0, 999),
     },
-    defenseExtras: {
-      base: numero(defesasBrutas?.base, 0, -99, 99),
-      ac: numero(defesasBrutas?.ac, 0, -99, 99),
-      fortitude: numero(defesasBrutas?.fortitude, 0, -99, 99),
-      reflex: numero(defesasBrutas?.reflex, 0, -99, 99),
-      will: numero(defesasBrutas?.will, 0, -99, 99),
-    },
+    defenseExtras: normalizarDefesas(defesasBrutas, atributosNormalizados, nivel),
     initiative: numero(parcial.initiative, 0, -10, 30),
     speed: numero(parcial.speed, 30, 0, 120),
     savingThrows: Array.isArray(parcial.savingThrows)

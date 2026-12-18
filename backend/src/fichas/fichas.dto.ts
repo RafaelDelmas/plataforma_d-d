@@ -28,11 +28,10 @@ export class CriarPericiaDto {
 }
 
 export class DefesasDto {
-  @IsInt() @Min(-99) @Max(99) base!: number;
-  @IsInt() @Min(-99) @Max(99) ac!: number;
-  @IsInt() @Min(-99) @Max(99) fortitude!: number;
-  @IsInt() @Min(-99) @Max(99) reflex!: number;
-  @IsInt() @Min(-99) @Max(99) will!: number;
+  @IsInt() @Min(-99) @Max(999) ac!: number;
+  @IsInt() @Min(-99) @Max(999) fortitude!: number;
+  @IsInt() @Min(-99) @Max(999) reflex!: number;
+  @IsInt() @Min(-99) @Max(999) will!: number;
 }
 
 export class PoderDto {

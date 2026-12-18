@@ -70,7 +70,7 @@ export function conteudoPadrao(): ConteudoFicha {
     level: 1,
     attributes: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
     hitPoints: { current: 0, maximum: 0 },
-    defenseExtras: { base: 0, ac: 0, fortitude: 0, reflex: 0, will: 0 },
+    defenseExtras: { ac: 0, fortitude: 0, reflex: 0, will: 0 },
     initiative: 0,
     speed: 30,
     savingThrows: [],
@@ -167,6 +167,38 @@ export function normalizarInventario(bruto: unknown): ItemInventario[] {
     .filter((item) => item.name.length > 0);
 }
 
+/** Defesas são valores manuais; fichas antigas com `base` são convertidas uma vez para o total exibido. */
+function normalizarDefesas(
+  bruto: Partial<Record<string, unknown>> | undefined,
+  atributos: Record<ChaveAtributo, number>,
+  nivel: number,
+) {
+  const valores = bruto && typeof bruto === 'object' ? bruto : {};
+  const legado = Object.prototype.hasOwnProperty.call(valores, 'base');
+  const ler = (chave: string) => numero(valores[chave], 0, -99, 999);
+  if (!legado) {
+    return {
+      ac: ler('ac'),
+      fortitude: ler('fortitude'),
+      reflex: ler('reflex'),
+      will: ler('will'),
+    };
+  }
+  const base = numero(valores.base, 0, -99, 999);
+  const modificador = (chave: ChaveAtributo) => Math.floor((atributos[chave] - 10) / 2);
+  const metadeNivel = Math.floor(nivel / 2);
+  const total = (par: [ChaveAtributo, ChaveAtributo], extra: string) => Math.min(
+    Math.max(base + Math.max(modificador(par[0]), modificador(par[1])) + metadeNivel + ler(extra), -99),
+    999,
+  );
+  return {
+    ac: total(['dexterity', 'intelligence'], 'ac'),
+    fortitude: total(['strength', 'constitution'], 'fortitude'),
+    reflex: total(['dexterity', 'intelligence'], 'reflex'),
+    will: total(['wisdom', 'charisma'], 'will'),
+  };
+}
+
 /** Fichas antigas guardavam o grau de proficiência (0/1/2); converte para o valor numérico da perícia. */
 function valorDePericia(
   pericia: { value?: unknown; rank?: unknown },
@@ -229,13 +261,7 @@ export function normalizarConteudo(bruto: unknown, chavesExtras: string[] = []):
       current: numero(vida?.current, 0, 0, 999),
       maximum: numero(vida?.maximum, 0, 0, 999),
     },
-    defenseExtras: {
-      base: numero(defesasBrutas?.base, 0, -99, 99),
-      ac: numero(defesasBrutas?.ac, 0, -99, 99),
-      fortitude: numero(defesasBrutas?.fortitude, 0, -99, 99),
-      reflex: numero(defesasBrutas?.reflex, 0, -99, 99),
-      will: numero(defesasBrutas?.will, 0, -99, 99),
-    },
+    defenseExtras: normalizarDefesas(defesasBrutas, atributosNormalizados, nivel),
     initiative: numero(parcial.initiative, 0, -10, 30),
     speed: numero(parcial.speed, 30, 0, 120),
     savingThrows: Array.isArray(parcial.savingThrows)

@@ -26,7 +26,6 @@ import {
   formatarBonus,
   modificadorAtributo,
   normalizarConteudo,
-  parDefesa,
   pericias,
   porcentagemVida,
   rotuloTendencia,
@@ -433,24 +432,13 @@ export default async function PaginaMinhaFicha({
                   <section className="painel-dnd" aria-labelledby="titulo-defesas" id="defesas">
                     <h2 id="titulo-defesas">Defesas</h2>
                     <ul className="lista-pericias">
-                      {defesas.map((defesa) => {
-                        const [primeiro, segundo] = defesa.par;
-                        const modificador = Math.max(
-                          modificadorAtributo(ficha.attributes[primeiro]),
-                          modificadorAtributo(ficha.attributes[segundo]),
-                        );
-                        const detalhe =
-                          `Base ${ficha.defenseExtras.base} · ${parDefesa(defesa)} ${formatarBonus(modificador)}` +
-                          ` · ⌊nível/2⌋ +${Math.floor(ficha.level / 2)}` +
-                          ` · extra ${formatarBonus(ficha.defenseExtras[defesa.chave])}`;
-                        return (
-                          <li key={defesa.chave} className="pericia pericia-com-valor" title={detalhe}>
-                            <span className="valor">{defesasTotais[defesa.chave]}</span>
-                            <span className="nome">{defesa.nome}</span>
-                            <span className="attr">{parDefesa(defesa)}</span>
-                          </li>
-                        );
-                      })}
+                      {defesas.map((defesa) => (
+                        <li key={defesa.chave} className="pericia pericia-com-valor">
+                          <span className="valor">{defesasTotais[defesa.chave]}</span>
+                          <span className="nome">{defesa.nome}</span>
+                          <span className="attr">{defesa.sigla}</span>
+                        </li>
+                      ))}
                     </ul>
                   </section>
                 </div>

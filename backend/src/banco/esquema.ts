@@ -196,7 +196,7 @@ export type ConteudoFicha = {
   level: number;
   attributes: Record<ChaveAtributo, number>;
   hitPoints: { current: number; maximum: number };
-  defenseExtras: { base: number; ac: number; fortitude: number; reflex: number; will: number };
+  defenseExtras: { ac: number; fortitude: number; reflex: number; will: number };
   initiative: number;
   speed: number;
   savingThrows: ChaveAtributo[];

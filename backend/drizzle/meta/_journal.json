@@ -211,6 +211,13 @@
       "when": 1797358364224,
       "tag": "0029_entidades_remover_attack_antigo",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797595985731,
+      "tag": "0030_defesas_manuais",
+      "breakpoints": true
     }
   ]
 }

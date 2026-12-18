@@ -19,11 +19,10 @@ const ROTULOS_ATRIBUTOS: Record<ChaveAtributo, string> = {
 };
 
 const ROTULOS_DEFESAS_EXTRAS: Record<keyof ConteudoFicha['defenseExtras'], string> = {
-  base: 'Base das defesas',
-  ac: 'Extra de CA',
-  fortitude: 'Extra de Fortitude',
-  reflex: 'Extra de Reflexos',
-  will: 'Extra de Vontade',
+  ac: 'CA',
+  fortitude: 'Fortitude',
+  reflex: 'Reflexos',
+  will: 'Vontade',
 };
 
 function formatarNumero(valor: number) {

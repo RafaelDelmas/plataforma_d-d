@@ -19,7 +19,6 @@ import {
   defesas,
   formatarBonus,
   modificadorAtributo,
-  parDefesa,
   paraInteiro,
   pericias,
   siglaAtributo,
@@ -214,10 +213,10 @@ export function FormularioFicha({
     }));
   }
 
-  function atualizarDefesa(campo: 'base' | ChaveDefesa, valor: string) {
+  function atualizarDefesa(campo: ChaveDefesa, valor: string) {
     setFicha((atual) => ({
       ...atual,
-      defenseExtras: { ...atual.defenseExtras, [campo]: paraInteiro(valor, -99, 99, 0) },
+      defenseExtras: { ...atual.defenseExtras, [campo]: paraInteiro(valor, -99, 999, 0) },
     }));
   }
 
@@ -678,34 +677,18 @@ export function FormularioFicha({
         aberta={secoesAbertas.includes('defesas')}
         onToggle={() => alternarSecao('defesas')}
       >
-        <p className="descricao-secao">
-          Total = base + melhor modificador do par de atributos + ⌊nível/2⌋ + bônus extra da defesa.
-        </p>
-        <label className="campo campo-estreito">
-          <span>Base das defesas (ex.: 10)</span>
-          <input
-            type="number"
-            min={-99}
-            max={99}
-            value={ficha.defenseExtras.base}
-            onChange={(evento) => atualizarDefesa('base', evento.target.value)}
-          />
-        </label>
-        <div className="lista-edicao">
+        <div className="grade-campos">
           {defesas.map((defesa) => (
-            <label key={defesa.chave} className="linha-edicao">
+            <label key={defesa.chave} className="campo">
+              <span>{defesa.nome}</span>
               <input
                 type="number"
-                className="entrada-numerica"
                 min={-99}
-                max={99}
+                max={999}
                 value={ficha.defenseExtras[defesa.chave]}
-                aria-label={`Bônus extra de ${defesa.nome}`}
+                aria-label={defesa.nome}
                 onChange={(evento) => atualizarDefesa(defesa.chave, evento.target.value)}
               />
-              <span className="nome">{defesa.nome}</span>
-              <span className="attr">{parDefesa(defesa)}</span>
-              <span className="valor">{defesasTotais[defesa.chave]}</span>
             </label>
           ))}
         </div>
