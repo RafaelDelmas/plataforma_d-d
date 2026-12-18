@@ -34,6 +34,11 @@ export class DefesasDto {
   @IsInt() @Min(-99) @Max(999) will!: number;
 }
 
+export class TalentoDto {
+  @IsString() @MaxLength(120) name!: string;
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+}
+
 export class PoderDto {
   @IsString() @MaxLength(120) name!: string;
   @IsString() @MaxLength(4000) description!: string;
@@ -97,14 +102,17 @@ export class ConteudoFichaDto {
   @IsOptional() @IsArray() @ArrayMaxSize(50)
   @ValidateNested({ each: true }) @Type(() => AcaoDto) actions?: AcaoDto[];
 
-  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
-  archetypes?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20)
+  @ValidateNested({ each: true }) @Type(() => TalentoDto)
+  archetypes?: TalentoDto[];
 
-  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
-  fightingStyles?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20)
+  @ValidateNested({ each: true }) @Type(() => TalentoDto)
+  fightingStyles?: TalentoDto[];
 
-  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(120, { each: true })
-  advantages?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20)
+  @ValidateNested({ each: true }) @Type(() => TalentoDto)
+  advantages?: TalentoDto[];
 
   @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true })
   languages!: string[];

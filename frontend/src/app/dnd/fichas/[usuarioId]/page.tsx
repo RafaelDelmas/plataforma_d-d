@@ -100,9 +100,9 @@ export default async function PaginaEdicaoDeFicha(props: { params: Promise<{ usu
               <>
                 <br />Arquétipos e estilos:{' '}
                 {recortar([
-                  ...pendente.archetypes,
-                  ...pendente.fightingStyles.map((estilo) => `Estilo: ${estilo}`),
-                  ...pendente.advantages.map((vantagem) => `Vantagem: ${vantagem}`),
+                  ...pendente.archetypes.map((item) => item.name),
+                  ...pendente.fightingStyles.map((item) => `Estilo: ${item.name}`),
+                  ...pendente.advantages.map((item) => `Vantagem: ${item.name}`),
                 ].join(' · '))}
               </>
             )}

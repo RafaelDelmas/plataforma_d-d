@@ -708,6 +708,19 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   font-size: .78rem;
 }
 .lista-idiomas-edicao { display: grid; gap: .4rem; }
+.lista-talentos-edicao { display: grid; gap: .5rem; }
+.linha-talento-edicao {
+  display: grid;
+  gap: .35rem;
+  padding: .5rem;
+  border: 1px solid var(--dnd-borda);
+  border-radius: 10px;
+  background: rgb(18 16 26 / .4);
+}
+.linha-talento-edicao input,
+.linha-talento-edicao textarea { width: 100%; }
+.linha-talento-edicao textarea { resize: vertical; min-height: 3.2rem; }
+.linha-talento-edicao .remover-idioma { justify-self: end; }
 .linha-idioma { display: flex; align-items: center; gap: .55rem; }
 .linha-idioma .entrada-idioma { flex: 1 1 auto; min-width: 0; }
 .texto-vazio-edicao {
@@ -890,6 +903,26 @@ a.cartao-dnd:hover .seta-cartao { transform: translateX(4px); }
   border-color: rgb(232 185 85 / .28);
   background: rgb(232 185 85 / .08);
   color: var(--dnd-texto);
+}
+.lista-talentos-ficha { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.talento-ficha {
+  padding: .45rem .6rem;
+  border: 1px solid rgb(232 185 85 / .28);
+  border-radius: 10px;
+  background: rgb(232 185 85 / .08);
+}
+.talento-ficha strong {
+  display: block;
+  color: var(--dnd-texto);
+  font-size: .82rem;
+}
+.talento-ficha p {
+  margin: .2rem 0 0;
+  color: var(--dnd-texto-suave);
+  font-size: .78rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .resumo-vazio { margin: 0; font-size: .8rem; font-style: italic; }
 

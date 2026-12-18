@@ -2,6 +2,11 @@ import { normalizarInventario, type ItemInventario } from './dados-itens';
 
 export type ChaveAtributo = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 
+export type TalentoFicha = {
+  name: string;
+  description: string;
+};
+
 export type ConteudoFicha = {
   characterName: string;
   race: string;
@@ -31,10 +36,10 @@ export type ConteudoFicha = {
   }[];
   /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
   actions: { name: string; description: string }[];
-  /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
-  archetypes: string[];
-  fightingStyles: string[];
-  advantages: string[];
+  /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador (nome + descrição). */
+  archetypes: TalentoFicha[];
+  fightingStyles: TalentoFicha[];
+  advantages: TalentoFicha[];
   languages: string[];
   /** Armas, armaduras, poções e itens quaisquer do personagem. */
   inventory: ItemInventario[];
@@ -448,15 +453,29 @@ function normalizarAcoes(bruto: unknown) {
     .filter((acao) => acao.name.trim().length > 0 || acao.description.trim().length > 0);
 }
 
-/** Lista de textos livres (arquétipos, estilos, vantagens...) sem repetições. */
-function listaTextos(valor: unknown, maximoItens: number, maximoCaracteres: number) {
+/** Arquétipos, estilos de luta e vantagens: nome + descrição opcional, sem repetições. */
+function listaTalentos(valor: unknown, maximoItens = 20): TalentoFicha[] {
   if (!Array.isArray(valor)) return [];
-  return [...new Set(
-    valor
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim().slice(0, maximoCaracteres))
-      .filter((item) => item.length > 0),
-  )].slice(0, maximoItens);
+  const vistos = new Set<string>();
+  const resultado: TalentoFicha[] = [];
+  for (const item of valor) {
+    let nome = '';
+    let descricao = '';
+    if (typeof item === 'string') {
+      nome = item.trim().slice(0, 120);
+    } else if (item && typeof item === 'object') {
+      const objeto = item as { name?: unknown; description?: unknown };
+      nome = typeof objeto.name === 'string' ? objeto.name.trim().slice(0, 120) : '';
+      descricao = typeof objeto.description === 'string' ? objeto.description.trim().slice(0, 2000) : '';
+    }
+    if (!nome) continue;
+    const chave = `${nome}\u0000${descricao}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    resultado.push({ name: nome, description: descricao });
+    if (resultado.length >= maximoItens) break;
+  }
+  return resultado;
 }
 
 function numero(valor: unknown, padrao: number, minimo: number, maximo: number) {
@@ -588,9 +607,9 @@ export function normalizarConteudo(bruto: unknown, periciasExtras: Pericia[] = [
       })
       .filter((poder) => poder.name.trim().length > 0 || poder.description.trim().length > 0),
     actions: normalizarAcoes(parcial.actions),
-    archetypes: listaTextos(parcial.archetypes, 20, 120),
-    fightingStyles: listaTextos(parcial.fightingStyles, 20, 120),
-    advantages: listaTextos(parcial.advantages, 20, 120),
+    archetypes: listaTalentos(parcial.archetypes),
+    fightingStyles: listaTalentos(parcial.fightingStyles),
+    advantages: listaTalentos(parcial.advantages),
     languages: Array.isArray(parcial.languages)
       ? [...new Set(
           parcial.languages

@@ -403,9 +403,15 @@ async function montarExcel(dados: DadosExportacaoAventura, arquivosImagens: stri
       carisma: defesas.carisma,
       acoes: resumirAcoes(conteudo),
       poderes: resumirPoderes(conteudo),
-      arquetipos: (conteudo.archetypes ?? []).join(', '),
-      estilos: (conteudo.fightingStyles ?? []).join(', '),
-      vantagens: (conteudo.advantages ?? []).join(', '),
+      arquetipos: (conteudo.archetypes ?? [])
+        .map((item) => (typeof item === 'string' ? item : `${item.name}${item.description ? `: ${item.description}` : ''}`))
+        .join(', '),
+      estilos: (conteudo.fightingStyles ?? [])
+        .map((item) => (typeof item === 'string' ? item : `${item.name}${item.description ? `: ${item.description}` : ''}`))
+        .join(', '),
+      vantagens: (conteudo.advantages ?? [])
+        .map((item) => (typeof item === 'string' ? item : `${item.name}${item.description ? `: ${item.description}` : ''}`))
+        .join(', '),
       idiomas: (conteudo.languages ?? []).join(', '),
       equipamentos: resumirEquipamentos(conteudo, true),
       equipamentosReserva: resumirEquipamentos(conteudo, false),

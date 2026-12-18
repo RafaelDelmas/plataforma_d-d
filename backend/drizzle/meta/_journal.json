@@ -218,6 +218,13 @@
       "when": 1797595985731,
       "tag": "0030_defesas_manuais",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797596241555,
+      "tag": "0031_talentos_descricao",
+      "breakpoints": true
     }
   ]
 }

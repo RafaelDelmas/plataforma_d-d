@@ -186,6 +186,11 @@ export type ItemInventario = {
   icon: string;
 };
 
+export type TalentoFicha = {
+  name: string;
+  description: string;
+};
+
 export type ConteudoFicha = {
   characterName: string;
   race: string;
@@ -215,9 +220,9 @@ export type ConteudoFicha = {
   /** Ações de vilões/NPCs: ataques, reações, ações lendárias etc. */
   actions: { name: string; description: string }[];
   /** Arquétipos, estilos de luta e vantagens/benefícios anotados pelo jogador. */
-  archetypes: string[];
-  fightingStyles: string[];
-  advantages: string[];
+  archetypes: TalentoFicha[];
+  fightingStyles: TalentoFicha[];
+  advantages: TalentoFicha[];
   languages: string[];
   inventory: ItemInventario[];
   /** Moedas do personagem: apenas peças de ouro e prata. */

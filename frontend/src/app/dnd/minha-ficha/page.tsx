@@ -506,9 +506,12 @@ export default async function PaginaMinhaFicha({
                     <div className="grupo-talentos">
                       <h3>Arquétipos</h3>
                       {ficha.archetypes.length > 0 ? (
-                        <ul className="chips-ficha chips-talentos">
+                        <ul className="lista-talentos-ficha">
                           {ficha.archetypes.map((arquetipo, indice) => (
-                            <li key={`${arquetipo}-${indice}`} className="chip-ficha">{arquetipo}</li>
+                            <li key={`${arquetipo.name}-${indice}`} className="talento-ficha">
+                              <strong>{arquetipo.name}</strong>
+                              {arquetipo.description && <p>{arquetipo.description}</p>}
+                            </li>
                           ))}
                         </ul>
                       ) : (
@@ -518,9 +521,12 @@ export default async function PaginaMinhaFicha({
                     <div className="grupo-talentos">
                       <h3>Estilos de luta</h3>
                       {ficha.fightingStyles.length > 0 ? (
-                        <ul className="chips-ficha chips-talentos">
+                        <ul className="lista-talentos-ficha">
                           {ficha.fightingStyles.map((estilo, indice) => (
-                            <li key={`${estilo}-${indice}`} className="chip-ficha">{estilo}</li>
+                            <li key={`${estilo.name}-${indice}`} className="talento-ficha">
+                              <strong>{estilo.name}</strong>
+                              {estilo.description && <p>{estilo.description}</p>}
+                            </li>
                           ))}
                         </ul>
                       ) : (
@@ -530,9 +536,12 @@ export default async function PaginaMinhaFicha({
                     <div className="grupo-talentos">
                       <h3>Vantagens</h3>
                       {ficha.advantages.length > 0 ? (
-                        <ul className="chips-ficha chips-talentos">
+                        <ul className="lista-talentos-ficha">
                           {ficha.advantages.map((vantagem, indice) => (
-                            <li key={`${vantagem}-${indice}`} className="chip-ficha">{vantagem}</li>
+                            <li key={`${vantagem.name}-${indice}`} className="talento-ficha">
+                              <strong>{vantagem.name}</strong>
+                              {vantagem.description && <p>{vantagem.description}</p>}
+                            </li>
                           ))}
                         </ul>
                       ) : (

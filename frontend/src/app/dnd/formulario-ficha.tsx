@@ -28,6 +28,7 @@ import {
   type ChaveDefesa,
   type ConteudoFicha,
   type Pericia,
+  type TalentoFicha,
 } from './dados-ficha';
 
 type Props = {
@@ -44,17 +45,17 @@ type Props = {
   mostrarAcoes?: boolean;
 };
 
-type EditorListaTextoProps = {
+type EditorListaTalentosProps = {
   rotulo: string;
   descricao: string;
-  itens: string[];
+  itens: TalentoFicha[];
   placeholder: string;
   aoAdicionar: () => void;
-  aoAtualizar: (indice: number, valor: string) => void;
+  aoAtualizar: (indice: number, parcial: Partial<TalentoFicha>) => void;
   aoRemover: (indice: number) => void;
 };
 
-function EditorListaTexto({
+function EditorListaTalentos({
   rotulo,
   descricao,
   itens,
@@ -62,22 +63,29 @@ function EditorListaTexto({
   aoAdicionar,
   aoAtualizar,
   aoRemover,
-}: EditorListaTextoProps) {
+}: EditorListaTalentosProps) {
   return (
     <div className="grupo-editor-lista">
       <h4>{rotulo}</h4>
       <p className="descricao-secao">{descricao}</p>
       {itens.length > 0 && (
-        <div className="lista-idiomas-edicao">
+        <div className="lista-talentos-edicao">
           {itens.map((item, indice) => (
-            <div className="linha-idioma" key={indice}>
+            <div className="linha-talento-edicao" key={indice}>
               <input
-                className="entrada-idioma"
-                value={item}
+                value={item.name}
                 maxLength={120}
                 placeholder={placeholder}
-                aria-label={`${rotulo} ${indice + 1}`}
-                onChange={(evento) => aoAtualizar(indice, evento.target.value)}
+                aria-label={`${rotulo} ${indice + 1} — nome`}
+                onChange={(evento) => aoAtualizar(indice, { name: evento.target.value })}
+              />
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={item.description}
+                placeholder="Descrição (opcional)"
+                aria-label={`${rotulo} ${indice + 1} — descrição`}
+                onChange={(evento) => aoAtualizar(indice, { description: evento.target.value })}
               />
               <button
                 type="button"
@@ -290,14 +298,18 @@ export function FormularioFicha({
   function adicionarNaLista(campo: CampoLista) {
     setFicha((atual) => ({
       ...atual,
-      [campo]: atual[campo].length >= 20 ? atual[campo] : [...atual[campo], ''],
+      [campo]: atual[campo].length >= 20
+        ? atual[campo]
+        : [...atual[campo], { name: '', description: '' }],
     }));
   }
 
-  function atualizarNaLista(campo: CampoLista, indice: number, valor: string) {
+  function atualizarNaLista(campo: CampoLista, indice: number, parcial: Partial<TalentoFicha>) {
     setFicha((atual) => ({
       ...atual,
-      [campo]: atual[campo].map((item, posicao) => (posicao === indice ? valor : item)),
+      [campo]: atual[campo].map((item, posicao) => (
+        posicao === indice ? { ...item, ...parcial } : item
+      )),
     }));
   }
 
@@ -355,9 +367,15 @@ export function FormularioFicha({
     ...ficha,
     powers: ficha.powers.filter((poder) => poder.name.trim() || poder.description.trim()),
     actions: ficha.actions.filter((acao) => acao.name.trim() || acao.description.trim()),
-    archetypes: ficha.archetypes.map((item) => item.trim()).filter(Boolean),
-    fightingStyles: ficha.fightingStyles.map((item) => item.trim()).filter(Boolean),
-    advantages: ficha.advantages.map((item) => item.trim()).filter(Boolean),
+    archetypes: ficha.archetypes
+      .map((item) => ({ name: item.name.trim(), description: item.description.trim() }))
+      .filter((item) => item.name),
+    fightingStyles: ficha.fightingStyles
+      .map((item) => ({ name: item.name.trim(), description: item.description.trim() }))
+      .filter((item) => item.name),
+    advantages: ficha.advantages
+      .map((item) => ({ name: item.name.trim(), description: item.description.trim() }))
+      .filter((item) => item.name),
     languages: ficha.languages.map((idioma) => idioma.trim()).filter(Boolean),
     inventory: ficha.inventory.filter((item) => item.name.trim()),
   };
@@ -935,34 +953,34 @@ export function FormularioFicha({
         onToggle={() => alternarSecao('talentos')}
       >
         <p className="descricao-secao">
-          Registre até 20 itens em cada lista. Campos em branco não são salvos.
+          Registre até 20 itens em cada lista, com nome e descrição opcional. Itens sem nome não são salvos.
         </p>
         <div className="grade-editor-listas">
-          <EditorListaTexto
+          <EditorListaTalentos
             rotulo="Arquétipos"
             descricao="Caminhos, subclasses e especializações."
             itens={ficha.archetypes}
             placeholder="Ex.: Mestre das Sombras"
             aoAdicionar={() => adicionarNaLista('archetypes')}
-            aoAtualizar={(indice, valor) => atualizarNaLista('archetypes', indice, valor)}
+            aoAtualizar={(indice, parcial) => atualizarNaLista('archetypes', indice, parcial)}
             aoRemover={(indice) => removerDaLista('archetypes', indice)}
           />
-          <EditorListaTexto
+          <EditorListaTalentos
             rotulo="Estilos de luta"
             descricao="Técnicas e estilos marciais do personagem."
             itens={ficha.fightingStyles}
             placeholder="Ex.: Esgrima, Defesa com escudo"
             aoAdicionar={() => adicionarNaLista('fightingStyles')}
-            aoAtualizar={(indice, valor) => atualizarNaLista('fightingStyles', indice, valor)}
+            aoAtualizar={(indice, parcial) => atualizarNaLista('fightingStyles', indice, parcial)}
             aoRemover={(indice) => removerDaLista('fightingStyles', indice)}
           />
-          <EditorListaTexto
+          <EditorListaTalentos
             rotulo="Vantagens"
             descricao="Talentos, benefícios e vantagens especiais."
             itens={ficha.advantages}
             placeholder="Ex.: Visão no escuro, Sorte do herói"
             aoAdicionar={() => adicionarNaLista('advantages')}
-            aoAtualizar={(indice, valor) => atualizarNaLista('advantages', indice, valor)}
+            aoAtualizar={(indice, parcial) => atualizarNaLista('advantages', indice, parcial)}
             aoRemover={(indice) => removerDaLista('advantages', indice)}
           />
         </div>

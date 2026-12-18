@@ -177,6 +177,40 @@ function descreverLista(rotulo: string, anterior: string[], atual: string[]) {
   return mudancas;
 }
 
+function descreverListaTalentos(
+  rotulo: string,
+  anterior: ConteudoFicha['archetypes'],
+  atual: ConteudoFicha['archetypes'],
+) {
+  const mapa = (lista: ConteudoFicha['archetypes']) => {
+    const resultado = new Map<string, ConteudoFicha['archetypes'][number]>();
+    for (const item of lista) {
+      const chave = item.name.trim().toLowerCase();
+      if (chave && !resultado.has(chave)) resultado.set(chave, item);
+    }
+    return resultado;
+  };
+  const antes = mapa(anterior);
+  const depois = mapa(atual);
+  const adicionados = atual
+    .filter((item) => !antes.has(item.name.trim().toLowerCase()))
+    .map((item) => item.name.trim());
+  const removidos = anterior
+    .filter((item) => !depois.has(item.name.trim().toLowerCase()))
+    .map((item) => item.name.trim());
+  const atualizados = atual
+    .filter((item) => {
+      const velho = antes.get(item.name.trim().toLowerCase());
+      return velho && velho.description.trim() !== item.description.trim();
+    })
+    .map((item) => item.name.trim());
+  const mudancas: string[] = [];
+  if (adicionados.length > 0) mudancas.push(`${rotulo}: adicionou ${adicionados.join(', ')}`);
+  if (removidos.length > 0) mudancas.push(`${rotulo}: removeu ${removidos.join(', ')}`);
+  if (atualizados.length > 0) mudancas.push(`${rotulo}: atualizou a descrição de ${atualizados.join(', ')}`);
+  return mudancas;
+}
+
 function compararPoderes(anterior: ConteudoFicha['powers'], atual: ConteudoFicha['powers']) {
   const mudancas: string[] = [];
   const mapa = (lista: ConteudoFicha['powers']) => {
@@ -294,9 +328,9 @@ export function descreverMudancaFicha(anterior: ConteudoFicha, atual: ConteudoFi
 
   mudancas.push(...compararPoderes(anterior.powers, atual.powers));
   mudancas.push(...compararAcoes(anterior.actions, atual.actions));
-  mudancas.push(...descreverLista('Arquétipos', anterior.archetypes, atual.archetypes));
-  mudancas.push(...descreverLista('Estilos de luta', anterior.fightingStyles, atual.fightingStyles));
-  mudancas.push(...descreverLista('Vantagens', anterior.advantages, atual.advantages));
+  mudancas.push(...descreverListaTalentos('Arquétipos', anterior.archetypes, atual.archetypes));
+  mudancas.push(...descreverListaTalentos('Estilos de luta', anterior.fightingStyles, atual.fightingStyles));
+  mudancas.push(...descreverListaTalentos('Vantagens', anterior.advantages, atual.advantages));
   mudancas.push(...descreverLista('Idiomas', anterior.languages, atual.languages));
   mudancas.push(...descreverMudancaInventario(anterior.inventory, atual.inventory));
   mudancas.push(...descreverMudancaMoedas(anterior.coins, atual.coins));
